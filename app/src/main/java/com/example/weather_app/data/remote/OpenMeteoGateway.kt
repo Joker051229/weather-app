@@ -1,0 +1,198 @@
+package com.example.weather_app.data.remote
+
+import com.example.weather_app.core.AppError
+import com.example.weather_app.core.AppResult
+import com.example.weather_app.core.flatMap
+import com.example.weather_app.core.map
+import com.example.weather_app.forecast.WeatherCodes
+import com.example.weather_app.model.CityRef
+import com.example.weather_app.model.CurrentConditions
+import com.example.weather_app.model.DailyForecast
+import com.example.weather_app.model.HourlyDetail
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * Open-Meteo 网关（需求 6.1 API-004/006/007/008）。
+ *
+ * 说明：
+ * - 一次 /v1/forecast 同时取回当前、逐小时与逐日，减少刷新请求数；
+ * - timeformat=unixtime（秒）→ 统一乘 1000 转毫秒，溢出由 Long 承载；
+ * - wind_speed_unit=ms 显式声明单位，禁止把 km/h 当 m/s；
+ * - current 使用 surface_pressure，UI 标签为「地面气压」；
+ * - 供应商返回 200 不代表数据可信，结构/长度/数值范围仍需逐项校验。
+ */
+class OpenMeteoGateway(
+    private val http: HttpJsonClient = HttpJsonClient(),
+) : CitySearchGateway, WeatherGateway {
+
+    override suspend fun searchCityRefs(keyword: String, count: Int): AppResult<List<CityRef>> {
+        val trimmed = keyword.trim()
+        if (trimmed.isEmpty()) return AppResult.Success(emptyList())
+
+        val response = http.getJson(
+            baseUrl = GEO_URL,
+            query = mapOf(
+                "name" to trimmed,
+                "count" to count.coerceIn(1, 20).toString(),
+                "language" to "zh",
+                "format" to "json",
+            ),
+        )
+        return response.map { doc -> parseCityRefs(doc, count) }
+    }
+
+    override suspend fun fetch(city: CityRef, days: Int, horizonHours: Int): AppResult<WeatherFetch> {
+        if (!city.isValid()) return AppResult.Failure(AppError.InvalidCity, city.id)
+
+        val response = http.getJson(
+            baseUrl = FORECAST_URL,
+            query = mapOf(
+                "latitude" to city.latitude.toString(),
+                "longitude" to city.longitude.toString(),
+                "current" to "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,surface_pressure",
+                "hourly" to "temperature_2m,weather_code,precipitation_probability,wind_speed_10m",
+                "daily" to "weather_code,temperature_2m_max,temperature_2m_min",
+                "timezone" to city.timezone.ifBlank { "auto" },
+                "temperature_unit" to "celsius",
+                "wind_speed_unit" to "ms",
+                "timeformat" to "unixtime",
+                "past_hours" to "1",
+                "forecast_days" to days.coerceIn(1, 16).toString(),
+            ),
+        )
+
+        return response.map { doc ->
+            val zone = doc.optString("timezone").ifBlank { city.timezone }
+            WeatherFetch(
+                current = parseCurrent(doc.optJSONObject("current")),
+                hourly = parseHourly(doc.optJSONObject("hourly")),
+                daily = parseDaily(doc.optJSONObject("daily"), zone),
+            )
+        }.flatMap { fetch ->
+            if (fetch.hourly.isEmpty() && fetch.current == null) {
+                AppResult.Failure(AppError.InvalidPayload, "响应缺少 current 与 hourly")
+            } else {
+                AppResult.Success(fetch)
+            }
+        }
+    }
+
+    private fun parseCityRefs(doc: JSONObject, count: Int): List<CityRef> {
+        val results = doc.optJSONArray("results") ?: return emptyList()
+        return buildList {
+            for (index in 0 until results.length()) {
+                val item = results.optJSONObject(index) ?: continue
+                val id = item.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: continue
+                val name = item.optString("name").takeIf { it.isNotBlank() } ?: continue
+                val latitude = item.optDouble("latitude", Double.NaN)
+                val longitude = item.optDouble("longitude", Double.NaN)
+                val ref = CityRef(
+                    provider = PROVIDER,
+                    providerCityId = id,
+                    name = name,
+                    adminArea = item.optString("admin1").takeIf { it.isNotBlank() },
+                    countryCode = item.optString("country_code").takeIf { it.isNotBlank() },
+                    latitude = latitude,
+                    longitude = longitude,
+                    timezone = item.optString("timezone").ifBlank { "UTC" },
+                )
+                if (ref.isValid()) add(ref)
+            }
+        }.distinctBy { it.id }.take(count)
+    }
+
+    private fun parseCurrent(obj: JSONObject?): CurrentConditions? {
+        if (obj == null) return null
+        val observedSeconds = obj.optLong("time", 0L)
+        if (observedSeconds <= 0L) return null
+        val code = obj.optInt("weather_code", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }
+        return CurrentConditions(
+            temperatureC = obj.doubleOrNull("temperature_2m"),
+            feelsLikeC = obj.doubleOrNull("apparent_temperature"),
+            humidityPercent = obj.doubleOrNull("relative_humidity_2m"),
+            windSpeedMps = obj.doubleOrNull("wind_speed_10m"),
+            pressureHpa = obj.doubleOrNull("surface_pressure"),
+            conditionCode = code?.toString(),
+            conditionText = code?.let { WeatherCodes.of(it).text },
+            observedAt = observedSeconds * 1000L,
+        )
+    }
+
+    private fun parseHourly(obj: JSONObject?): List<HourlyDetail> {
+        if (obj == null) return emptyList()
+        val times = obj.optJSONArray("time") ?: return emptyList()
+        val temps = obj.optJSONArray("temperature_2m")
+        val codes = obj.optJSONArray("weather_code")
+        val precip = obj.optJSONArray("precipitation_probability")
+        val winds = obj.optJSONArray("wind_speed_10m")
+
+        val lengths = listOfNotNull(temps?.length(), codes?.length(), precip?.length(), winds?.length())
+        if (lengths.any { it < times.length() }) {
+            // 平行数组长度不一致时拒绝整批数据（需求 6.1 异常规则）。
+            return emptyList()
+        }
+
+        return buildList {
+            for (index in 0 until times.length()) {
+                val seconds = times.optLong(index, 0L)
+                if (seconds <= 0L) continue
+                add(
+                    HourlyDetail(
+                        timeMillis = seconds * 1000L,
+                        temperatureC = temps?.doubleOrNull(index),
+                        conditionCode = codes?.intOrNull(index)?.toString(),
+                        precipitationProbabilityPercent = precip?.doubleOrNull(index),
+                        windSpeedMps = winds?.doubleOrNull(index),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun parseDaily(obj: JSONObject?, zone: String): List<DailyForecast> {
+        if (obj == null) return emptyList()
+        val times = obj.optJSONArray("time") ?: return emptyList()
+        val codes = obj.optJSONArray("weather_code")
+        val maxes = obj.optJSONArray("temperature_2m_max")
+        val mins = obj.optJSONArray("temperature_2m_min")
+        return buildList {
+            for (index in 0 until times.length()) {
+                val seconds = times.optLong(index, 0L)
+                if (seconds <= 0L) continue
+                val code = codes?.intOrNull(index)
+                add(
+                    DailyForecast(
+                        date = localIsoDate(seconds, zone),
+                        minC = mins?.doubleOrNull(index),
+                        maxC = maxes?.doubleOrNull(index),
+                        conditionCode = code?.toString(),
+                        conditionText = code?.let { WeatherCodes.of(it).text },
+                    ),
+                )
+            }
+        }.distinctBy { it.date }.sortedBy { it.date }
+    }
+
+    private fun localIsoDate(epochSeconds: Long, zone: String): String {
+        val zoneId = runCatching { ZoneId.of(zone) }.getOrDefault(ZoneId.of("UTC"))
+        return Instant.ofEpochSecond(epochSeconds).atZone(zoneId).toLocalDate().toString()
+    }
+
+    companion object {
+        const val PROVIDER = "openmeteo"
+        private const val GEO_URL = "https://geocoding-api.open-meteo.com/v1/search"
+        private const val FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+    }
+}
+
+private fun JSONObject.doubleOrNull(key: String): Double? =
+    if (!has(key) || isNull(key)) null else optDouble(key, Double.NaN).takeIf { it.isFinite() }
+
+private fun JSONArray.doubleOrNull(index: Int): Double? =
+    if (index >= length() || isNull(index)) null else optDouble(index, Double.NaN).takeIf { it.isFinite() }
+
+private fun JSONArray.intOrNull(index: Int): Int? =
+    if (index >= length() || isNull(index)) null else optInt(index, Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }

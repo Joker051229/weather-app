@@ -1,0 +1,54 @@
+package com.example.weather_app.ui
+
+import com.example.weather_app.CityWeather
+import com.example.weather_app.HourlyWeather
+import com.example.weather_app.data.local.InMemoryLocalStore
+import com.example.weather_app.data.local.LocalStore
+import com.example.weather_app.data.remote.HttpJsonClient
+import com.example.weather_app.data.remote.OpenMeteoGateway
+import com.example.weather_app.data.repo.AdviceRepository
+import com.example.weather_app.data.repo.CityRepository
+import com.example.weather_app.data.repo.ImageRepository
+import com.example.weather_app.data.repo.RepositoryBackedWeatherDataSource
+import com.example.weather_app.data.repo.RuleBasedAdviceRepository
+import com.example.weather_app.data.repo.UnconfiguredImageRepository
+import com.example.weather_app.data.repo.WeatherRepository
+import com.example.weather_app.domain.TravelWindowEvaluator
+import com.example.weather_app.domain.UnavailableTravelWindowEvaluator
+
+/**
+ * ============================================================================
+ * 唯一装配点：所有模块实现都在这里被接上。
+ * ============================================================================
+ * 队友交付时的改动范围（每项一行）：
+ *   LocalStore            ← Room/SQLiteOpenHelper 实现（数据库模块）
+ *   ImageRepository       ← 图片服务器客户端实现（服务器/图片模块）
+ *   AdviceRepository      ← 后端 AI 代理客户端实现（大模型建议模块）
+ *   TravelWindowEvaluator ← 出行窗口规则实现（创新模块）
+ *
+ * UI 与 Repository 只依赖接口，因此这些替换不需要改动任何页面代码。
+ */
+class AppGraph(
+    val localStore: LocalStore = InMemoryLocalStore(),
+    val httpClient: HttpJsonClient = HttpJsonClient(),
+    val imageRepository: ImageRepository = UnconfiguredImageRepository(),
+    val adviceRepository: AdviceRepository = RuleBasedAdviceRepository(),
+    val travelWindowEvaluator: TravelWindowEvaluator = UnavailableTravelWindowEvaluator(),
+) {
+
+    private val gateway = OpenMeteoGateway(httpClient)
+
+    val cityRepository = CityRepository(store = localStore, searchGateway = gateway)
+
+    val weatherRepository = WeatherRepository(gateway = gateway, store = localStore)
+
+    /** API-001 / API-002 兼容实现（旧签名，内部转调 Repository）。 */
+    val legacyWeatherDataSource = RepositoryBackedWeatherDataSource(
+        cityRepository = cityRepository,
+        weatherRepository = weatherRepository,
+    )
+
+    companion object {
+        fun production(): AppGraph = AppGraph()
+    }
+}
