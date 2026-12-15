@@ -3,6 +3,7 @@ package com.example.weather_app
 import com.example.weather_app.core.AppError
 import com.example.weather_app.core.AppResult
 import com.example.weather_app.forecast.HourlyAligner
+import com.example.weather_app.forecast.CanvasKind
 import com.example.weather_app.forecast.WeatherCodes
 import com.example.weather_app.forecast.WindScale
 import com.example.weather_app.model.CityRef
@@ -85,7 +86,7 @@ class HourlyAlignerTest {
         assertEquals(25, aligned.points.size)
         assertFalse(aligned.derived)
         assertEquals(0, aligned.interpolatedCount)
-        assertEquals(10, aligned.points[1].temperature)
+        assertEquals(11, aligned.points[1].temperature) // fixture's +1h native sample is 11°C
         assertEquals(34, aligned.points[24].temperature)
     }
 
@@ -142,9 +143,9 @@ class HourlyAlignerTest {
     @Test
     fun unknownWeatherCodeDoesNotPretendToBeSunny() {
         assertEquals("未知天气", WeatherCodes.of(12345).text)
-        assertEquals(WeatherCodes.CanvasKind.UNKNOWN, WeatherCodes.of(999).kind)
+        assertEquals(CanvasKind.UNKNOWN, WeatherCodes.of(999).kind)
         assertEquals("中雨", WeatherCodes.of(63).text)
-        assertEquals(WeatherCodes.CanvasKind.THUNDER, WeatherCodes.of(95).kind)
+        assertEquals(CanvasKind.THUNDER, WeatherCodes.of(95).kind)
     }
 
     @Test

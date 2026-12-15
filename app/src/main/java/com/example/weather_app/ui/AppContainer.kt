@@ -8,5 +8,8 @@ package com.example.weather_app.ui
  * 放在 object 的懒加载单例里，配置变化时状态仍在；进程被杀后仍由 SQLite 实现负责恢复。
  */
 object AppContainer {
-    val graph: AppGraph by lazy { AppGraph.production() }
+    private lateinit var context: android.content.Context
+    /** Retain only the application context, never an Activity. Call before the first composition. */
+    fun initialize(context: android.content.Context) { this.context = context.applicationContext }
+    val graph: AppGraph by lazy { AppGraph.production(context) }
 }

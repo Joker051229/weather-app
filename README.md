@@ -12,6 +12,16 @@ Android Studio 打开本目录，同步 Gradle 后运行 `app`。
 
 APK：`app/build/outputs/apk/debug/app-debug.apk`。需要 `android.permission.INTERNET`（已在清单中声明）。
 
+## SQLite 与实景图片共享
+
+本次交付包含手机 SQLite 持久化、独立 Ktor 图片服务器，以及 App 的选图确认上传、同城图片列表和详情。
+
+- [SQLite 本地存储与验证步骤](docs/integration/sqlite-local-storage.md)：自动建库、四张业务表、持久化接入、重启恢复和测试。
+- [服务器本地部署说明](server/README.md)：环境准备、构建启动、模拟器连接、配置、数据备份和后续迁移。
+- [模块集成说明](docs/integration/local-storage-images.md)及[48 项测试与截图记录](docs/verification/local-integration.md)。
+
+手机 `weather_app.db` 在设备私有目录自动创建；服务器另存 `weather_server.db` 和 `images/`。克隆源码后各自初始化，无需下载或手动导入数据库文件。
+
 ## 当前数据来源
 
 - 天气与城市检索接入 **Open-Meteo**（免费层，无需 API Key）：
@@ -30,9 +40,9 @@ app/src/main/java/com/example/weather_app/
 ├── legacy/                   # 旧契约（CityWeather/HourlyWeather/WeatherScreenData/WeatherDataSource）
 ├── forecast/                 # 25 点对齐、WMO 天气码、蒲福风级
 ├── data/remote/              # HttpJsonClient、OpenMeteoGateway
-├── data/local/               # LocalStore 契约 + InMemoryLocalStore（待替换为 SQLite）
+├── data/local/               # LocalStore 契约、SQLiteLocalStore、JSON 缓存编解码
 ├── data/repo/                # CityRepository、WeatherRepository、LegacyMapper
-│                             # ImageRepository、AdviceRepository（队友模块接缝）
+│                             # HttpImageRepository、图片连接配置、AdviceRepository
 ├── domain/                   # TravelWindowEvaluator（创新项接缝）
 └── ui/                       # AppGraph（装配点）、WeatherAppState（页面状态机）、UiModels
 ```

@@ -49,6 +49,9 @@ class AppGraph(
     )
 
     companion object {
-        fun production(): AppGraph = AppGraph()
+        fun production(context: android.content.Context): AppGraph = AppGraph(
+            localStore = com.example.weather_app.data.local.SQLiteLocalStore(context),
+            imageRepository = com.example.weather_app.data.repo.ConfiguredImageRepository(context.applicationContext),
+        )
     }
 }
