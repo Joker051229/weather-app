@@ -45,6 +45,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +83,7 @@ private val Paper = Color(0xFFF4F7FC)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppContainer.initialize(applicationContext)
         window.statusBarColor = android.graphics.Color.rgb(19, 136, 215)
         setContent { WeatherApp() }
     }
@@ -95,35 +98,52 @@ private fun WeatherApp() {
 
     var showCities by remember { mutableStateOf(false) }
     var showTrend by remember { mutableStateOf(false) }
+    var showImages by remember { mutableStateOf(false) }
+    var showLocalData by remember { mutableStateOf(false) }
+    val context=LocalContext.current
+    fun navigate(page:String) {
+        showCities=page=="cities";showImages=page=="images";showLocalData=page=="local";showTrend=false
+    }
 
     androidx.compose.runtime.LaunchedEffect(Unit) { state.start() }
-    BackHandler(enabled = showCities || showTrend) {
-        if (showCities) showCities = false else showTrend = false
+    BackHandler(enabled = showCities || showTrend || showImages || showLocalData) {
+        navigate("weather")
     }
 
     MaterialTheme(colorScheme = lightColorScheme(primary = Sky, background = Paper, surface = Color.White)) {
         Scaffold(
             containerColor = Paper,
             bottomBar = {
-                if (showCities) {
+                run {
                     NavigationBar(containerColor = Color.White) {
                         NavigationBarItem(
-                            selected = false,
-                            onClick = { showCities = false },
+                            selected = !showCities && !showImages && !showLocalData,
+                            onClick = { navigate("weather") },
                             icon = { Text("☼", fontSize = 20.sp) },
                             label = { Text("天气") },
                         )
                         NavigationBarItem(
-                            selected = true,
-                            onClick = { showCities = true },
+                            selected = showCities,
+                            onClick = { navigate("cities") },
                             icon = { Text("⌖", fontSize = 20.sp) },
                             label = { Text("城市") },
                         )
+                        NavigationBarItem(selected=showImages,onClick={navigate("images")},icon={Text("▧")},label={Text("实景")})
+                        NavigationBarItem(selected=showLocalData,onClick={navigate("local")},icon={Text("◷")},label={Text("本地数据")})
                     }
                 }
             },
         ) { inset ->
             when {
+                showImages -> com.example.weather_app.ui.ImageShareScreen(
+                    graph,state.cityUi.cities.firstOrNull{it.id==state.cityUi.currentId},
+                    onOpenCities={navigate("cities")},modifier=Modifier.padding(inset))
+                showLocalData -> com.example.weather_app.ui.LocalDataScreen(graph,onRecall={city->scope.launch {
+                    when(val result=graph.cityRepository.addCity(city)) {
+                        is AppResult.Success -> {graph.cityRepository.selectCity(city.id);navigate("weather")}
+                        is AppResult.Failure -> android.widget.Toast.makeText(context,result.error.defaultMessage,android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }},modifier=Modifier.padding(inset))
                 showCities -> CityScreen(
                     cityUi = state.cityUi,
                     onQueryChange = state::search,
@@ -950,7 +970,7 @@ private fun CityScreen(
 
         item {
             Spacer(Modifier.height(12.dp))
-            Text("城市与当前选择由本地存储模块负责持久化（SQLite 交付后重启可恢复）", color = Muted, fontSize = 12.sp)
+            Text("城市与当前选择已保存在此设备，重启后可恢复", color = Muted, fontSize = 12.sp)
         }
     }
 }
