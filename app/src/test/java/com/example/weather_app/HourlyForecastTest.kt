@@ -6,6 +6,52 @@ import org.junit.Test
 
 class HourlyForecastTest {
     @Test
+    fun chartSelectionFindsNearestHourAndClampsOutsideChart() {
+        assertEquals(0, temperatureIndexAt(-10f, 240f, 25))
+        assertEquals(12, temperatureIndexAt(120f, 240f, 25))
+        assertEquals(13, temperatureIndexAt(126f, 240f, 25))
+        assertEquals(24, temperatureIndexAt(300f, 240f, 25))
+        assertEquals(0, temperatureIndexAt(50f, 0f, 25))
+        assertEquals(0, temperatureIndexAt(50f, 240f, 0))
+        assertEquals(0, temperatureIndexAt(50f, 240f, 1))
+    }
+
+    @Test
+    fun dailyForecastUsesCityTimezoneAndDoesNotInventMissingSamples() {
+        val zone = java.time.ZoneId.of("Asia/Shanghai")
+        val start = java.time.LocalDate.of(2026, 12, 31).atStartOfDay(zone).toInstant().toEpochMilli()
+        val city = com.example.weather_app.model.CityRef("openmeteo", "1", "杭州", latitude = 30.0, longitude = 120.0, timezone = zone.id)
+        val snapshot = com.example.weather_app.model.WeatherSnapshot(
+            snapshotId = "test", city = city, fetchedAt = start, currentExpiresAt = start, forecastExpiresAt = start,
+            hourly = listOf(
+                com.example.weather_app.model.HourlyDetail(start - 3_600_000L, 5.0),
+                com.example.weather_app.model.HourlyDetail(start, 8.0),
+                com.example.weather_app.model.HourlyDetail(start + 3_600_000L, null),
+                com.example.weather_app.model.HourlyDetail(start + 23 * 3_600_000L, 10.0),
+                com.example.weather_app.model.HourlyDetail(start + 24 * 3_600_000L, 9.0),
+            ),
+        )
+        val hours = dailyHourlyForecast(snapshot, "2026-12-31")
+        assertEquals(listOf(start, start + 23 * 3_600_000L), hours.map { it.timeMillis })
+        assertEquals(listOf(8, 10), hours.map { it.temperature })
+    }
+
+    @Test
+    fun adviceUsesRepositoryRuleSourceAndRealWeatherInput() = kotlinx.coroutines.runBlocking {
+        val input = com.example.weather_app.model.AdviceInput(
+            cityId = "test", snapshotId = "test", source = "open-meteo", observedAt = 1L,
+            weather = com.example.weather_app.model.AdviceWeather(temperatureC = 34.0, condition = "阵雨", humidityPercent = 85.0),
+        )
+        val repository = com.example.weather_app.data.repo.RuleBasedAdviceRepository()
+        val result = repository.getAdvice(input) as com.example.weather_app.core.AppResult.Success
+        assertEquals(com.example.weather_app.model.AdviceSource.RULE, result.value.source)
+        assertTrue(result.value.travel.text.contains("带伞"))
+        val cool = repository.getAdvice(input.copy(weather = input.weather.copy(temperatureC = 3.0, condition = "晴"))) as com.example.weather_app.core.AppResult.Success
+        assertTrue(cool.value.clothing.text.contains("保暖"))
+        assertTrue(result.value.clothing.text != cool.value.clothing.text)
+    }
+
+    @Test
     fun forecastCoversFull24HoursAcrossMidnight() {
         val start = java.util.GregorianCalendar(2026, 11, 9, 23, 35).timeInMillis
         val forecast = demoHourlyForecast(start, 26)

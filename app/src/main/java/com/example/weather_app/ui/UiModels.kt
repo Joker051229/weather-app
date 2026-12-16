@@ -34,6 +34,7 @@ data class HomeViewData(
     val freshness: Freshness,
     val derivedNote: String?,
     val snapshotId: String,
+    val nativeHourly: List<HourlyWeather> = emptyList(),
 ) {
     companion object {
         fun from(snapshot: WeatherSnapshot, load: WeatherLoad): HomeViewData {
@@ -69,6 +70,7 @@ data class HomeViewData(
                 freshness = load.freshness,
                 derivedNote = if (snapshot.derived) "温度曲线按小时对齐估算" else null,
                 snapshotId = snapshot.snapshotId,
+                nativeHourly = snapshot.hourly.mapNotNull { hour -> hour.temperatureC?.let { HourlyWeather(hour.timeMillis, it.roundToInt()) } },
             )
         }
 

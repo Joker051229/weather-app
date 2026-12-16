@@ -93,3 +93,5 @@ Git 只提交源码、测试、无数据的 schema 和验证记录；运行产�
 ```
 
 网络受限时可临时传入`-PdependencyMirror=https://maven.aliyun.com/repository/central`；默认仍为Maven Central。本轮用镜像续传的编译器已与Maven官方校验值比对，临时下载文件由Git忽略。
+
+智能生活建议代理是另一个 Node 服务（默认 8787 端口），配置见 [ADVICE_README.md](ADVICE_README.md)。实景图片服务默认 8080 端口，可同时运行。

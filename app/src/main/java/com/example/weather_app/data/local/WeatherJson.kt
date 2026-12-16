@@ -34,6 +34,7 @@ internal object WeatherJson {
         put("daily",array(s.daily){ d -> JSONObject().apply {
             put("date",d.date);put("minC",d.minC);put("maxC",d.maxC)
             put("conditionCode",d.conditionCode);put("conditionText",d.conditionText)
+            put("sunshineHours",d.sunshineHours);put("uvIndex",d.uvIndex)
         } })
         s.alignedHourly?.let { put("alignedHourly",array(it){ h -> JSONObject().put("timeMillis",h.timeMillis).put("temperature",h.temperature) }) }
     }
@@ -44,7 +45,7 @@ internal object WeatherJson {
         return WeatherSnapshot(j.getString("snapshotId"),city(j.getJSONObject("city")),current,
             j.getJSONArray("hourly").list{h->HourlyDetail(h.getLong("timeMillis"),h.number("temperatureC"),h.optionalText("conditionCode"),
                 h.number("precipitationProbabilityPercent"),h.number("windSpeedMps"))},
-            j.getJSONArray("daily").list{d->DailyForecast(d.getString("date"),d.number("minC"),d.number("maxC"),d.optionalText("conditionCode"),d.optionalText("conditionText"))},
+            j.getJSONArray("daily").list{d->DailyForecast(d.getString("date"),d.number("minC"),d.number("maxC"),d.optionalText("conditionCode"),d.optionalText("conditionText"),d.number("sunshineHours"),d.number("uvIndex"))},
             j.optJSONArray("alignedHourly")?.list{HourlyWeather(it.getLong("timeMillis"),it.getInt("temperature"))},
             j.getString("source"),j.getLong("fetchedAt"),j.getLong("currentExpiresAt"),j.getLong("forecastExpiresAt"),
             j.getBoolean("derived"),j.getInt("schemaVersion"))

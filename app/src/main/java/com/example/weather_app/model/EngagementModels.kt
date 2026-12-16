@@ -54,6 +54,8 @@ data class AdviceWeather(
     val precipitationProbabilityPercent: Double? = null,
     val next24hMinC: Double? = null,
     val next24hMaxC: Double? = null,
+    val sunshineHours: Double? = null,
+    val uvIndex: Double? = null,
 )
 
 data class AdviceInput(

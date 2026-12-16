@@ -33,10 +33,7 @@ class WeatherAppState(
     var cityUi by mutableStateOf(CityUiState())
         private set
 
-    var weatherUi by mutableStateOf(WeatherUiState())
-        private set
-
-    var selectedRange by mutableStateOf(HourRange.ALL)
+    var weatherUi by mutableStateOf(WeatherUiState(phase = WeatherPhase.LOADING))
         private set
 
     var snapshot by mutableStateOf<WeatherSnapshot?>(null)
@@ -51,10 +48,22 @@ class WeatherAppState(
     private var lastManualRefreshAt = 0L
     private var currentCity: CityRef? = null
 
-    fun start() {
+    fun start(preferences: android.content.SharedPreferences) {
         if (started) return
         started = true
 
+        scope.launch {
+            when (val result = graph.initializeCities(preferences)) {
+                is AppResult.Success -> observeCityChanges()
+                is AppResult.Failure -> weatherUi = WeatherUiState(
+                    phase = WeatherPhase.ERROR,
+                    error = result.error.defaultMessage,
+                )
+            }
+        }
+    }
+
+    private fun observeCityChanges() {
         scope.launch {
             graph.cityRepository.observeCities().collect { listState ->
                 cityUi = cityUi.copy(
@@ -214,12 +223,8 @@ class WeatherAppState(
         loadWeather(city, force = true)
     }
 
-    fun setRange(range: HourRange) {
-        selectedRange = range
-    }
-
     /** 趋势页数据：只在快照内部筛选，不重新联网。 */
-    fun forecast(range: HourRange = selectedRange): AppResult<com.example.weather_app.model.ForecastViewData> {
+    fun forecast(range: HourRange = HourRange.ALL): AppResult<com.example.weather_app.model.ForecastViewData> {
         val current = snapshot
             ?: return AppResult.Failure(com.example.weather_app.core.AppError.CoverageMissing, "暂无快照")
         return graph.weatherRepository.forecastView(current, range)

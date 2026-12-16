@@ -28,6 +28,8 @@ data class DailyForecast(
     val maxC: Double? = null,
     val conditionCode: String? = null,
     val conditionText: String? = null,
+    val sunshineHours: Double? = null,
+    val uvIndex: Double? = null,
 )
 
 data class WeatherSnapshot(

@@ -67,6 +67,8 @@ UI 侧预留：`HomeViewData.snapshotId` 与 `CityRef` 可直接作为图片页�
 
 ## 3. 大模型建议同学：`AdviceRepository`
 
+2026-12-15：已新增 `BackendAdviceRepository` 与 `server/` DeepSeek 本机代理，默认由 `AppGraph` 装配。配置见 `server/ADVICE_README.md`。`AdviceWeather` 追加可空 `sunshineHours`（小时）与 `uvIndex`，旧调用不受影响；公共接口签名不变。当前待用户填写服务端密钥完成真实模型验收。
+
 对应需求：FR-019—FR-021，API-020—022，请求/响应 JSON 见 6.6。
 
 - 输入只读 `AdviceInput`（天气白名单）与 `scene`（commute/outdoor/general）；不得新增天气事实或预警。

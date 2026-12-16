@@ -1,0 +1,15 @@
+{
+  "name": "weather-advice-proxy",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test server.test.mjs weather-alerts.test.mjs"
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.7"
+  }
+}

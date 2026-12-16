@@ -54,7 +54,7 @@ class OpenMeteoGateway(
                 "longitude" to city.longitude.toString(),
                 "current" to "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,surface_pressure",
                 "hourly" to "temperature_2m,weather_code,precipitation_probability,wind_speed_10m",
-                "daily" to "weather_code,temperature_2m_max,temperature_2m_min",
+                "daily" to "weather_code,temperature_2m_max,temperature_2m_min,sunshine_duration,uv_index_max",
                 "timezone" to city.timezone.ifBlank { "auto" },
                 "temperature_unit" to "celsius",
                 "wind_speed_unit" to "ms",
@@ -158,6 +158,8 @@ class OpenMeteoGateway(
         val codes = obj.optJSONArray("weather_code")
         val maxes = obj.optJSONArray("temperature_2m_max")
         val mins = obj.optJSONArray("temperature_2m_min")
+        val sunshine = obj.optJSONArray("sunshine_duration")
+        val uv = obj.optJSONArray("uv_index_max")
         return buildList {
             for (index in 0 until times.length()) {
                 val seconds = times.optLong(index, 0L)
@@ -170,6 +172,8 @@ class OpenMeteoGateway(
                         maxC = maxes?.doubleOrNull(index),
                         conditionCode = code?.toString(),
                         conditionText = code?.let { WeatherCodes.of(it).text },
+                        sunshineHours = sunshine?.doubleOrNull(index)?.takeIf { it in 0.0..86400.0 }?.div(3600.0),
+                        uvIndex = uv?.doubleOrNull(index)?.takeIf { it in 0.0..30.0 },
                     ),
                 )
             }

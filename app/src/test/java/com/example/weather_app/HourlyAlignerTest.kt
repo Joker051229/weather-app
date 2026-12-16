@@ -86,7 +86,8 @@ class HourlyAlignerTest {
         assertEquals(25, aligned.points.size)
         assertFalse(aligned.derived)
         assertEquals(0, aligned.interpolatedCount)
-        assertEquals(11, aligned.points[1].temperature) // fixture's +1h native sample is 11°C
+        assertEquals(10, aligned.points[0].temperature)
+        assertEquals(11, aligned.points[1].temperature)
         assertEquals(34, aligned.points[24].temperature)
     }
 

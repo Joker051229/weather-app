@@ -133,7 +133,7 @@ class SQLiteLocalStoreTest {
         val city=CityRef("openmeteo","1","杭州",latitude=30.0,longitude=120.0,timezone="Asia/Shanghai")
         val now=System.currentTimeMillis()
         val snapshot=WeatherSnapshot("snapshot-1",city,CurrentConditions(12.5,observedAt=now),
-            hourly=listOf(HourlyDetail(now,12.5)),daily=listOf(DailyForecast("2026-12-15",10.0,18.0)),
+            hourly=listOf(HourlyDetail(now,12.5)),daily=listOf(DailyForecast("2026-12-15",10.0,18.0,sunshineHours=6.5,uvIndex=4.2)),
             fetchedAt=now,currentExpiresAt=now+1_800_000,forecastExpiresAt=now+10_800_000)
         SQLiteLocalStore(context,name).use { it.insertCity(city,0); it.saveSnapshot(snapshot,true) }
         SQLiteLocalStore(context,name).use {

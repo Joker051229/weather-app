@@ -75,7 +75,7 @@ class RuleBasedAdviceRepository : AdviceRepository {
 
     override suspend fun getAdvice(input: AdviceInput): AppResult<AdviceBundle> {
         val weather = input.weather
-        val text = buildText(weather)
+        val text = buildText(weather, input.scene)
         return AppResult.Success(
             AdviceBundle(
                 snapshotId = input.snapshotId,
@@ -91,13 +91,13 @@ class RuleBasedAdviceRepository : AdviceRepository {
     }
 
     override suspend fun getClothingAdvice(input: AdviceInput): AppResult<AdviceItem> =
-        AppResult.Success(AdviceItem(buildText(input.weather).first))
+        AppResult.Success(AdviceItem(buildText(input.weather, input.scene).first))
 
     override suspend fun getTravelAdvice(input: AdviceInput): AppResult<AdviceItem> =
-        AppResult.Success(AdviceItem(buildText(input.weather).second))
+        AppResult.Success(AdviceItem(buildText(input.weather, input.scene).second))
 
-    private fun buildText(weather: AdviceWeather): Quadruple {
-        val temperature = weather.temperatureC
+    private fun buildText(weather: AdviceWeather, scene: AdviceScene): Quadruple {
+        val temperature = weather.feelsLikeC ?: weather.temperatureC
         val clothing = when {
             temperature == null -> "温度数据暂缺，出门前请自行判断穿衣厚薄。"
             temperature <= 5 -> "气温很低，建议厚羽绒服并做好手部保暖。"
@@ -110,17 +110,25 @@ class RuleBasedAdviceRepository : AdviceRepository {
         val rainLikelihood = weather.precipitationProbabilityPercent ?: 0.0
         val conditionText = weather.condition ?: ""
         val travel = when {
+            conditionText.contains("雷") -> "有雷雨，尽量推迟户外活动，避开大树和空旷高处。"
             rainLikelihood >= 60 || conditionText.contains("雨") || conditionText.contains("雪") ->
                 "有降水可能，出门带伞并留意路面湿滑。"
             (weather.windSpeedMps ?: 0.0) >= 10.8 -> "风力较大，骑行与高处活动请谨慎。"
-            else -> "天气条件较平稳，正常安排出行即可。"
-        }
+            weather.condition == null && weather.precipitationProbabilityPercent == null -> "降水信息暂缺，出发前请查看最新预报。"
+            else -> "可按计划出行，出发前留意最新预报。"
+        } + if (scene == AdviceScene.COMMUTE) " 通勤预留余量，注意道路状况。" else ""
 
         val outdoor = when {
+            conditionText.contains("雷") || conditionText.contains("雨") || conditionText.contains("雪") -> "有降水天气，优先安排室内活动。"
             (weather.humidityPercent ?: 50.0) >= 85 && (temperature ?: 20.0) >= 26 ->
                 "闷热潮湿，户外活动建议缩短时长并及时补水。"
             rainLikelihood >= 60 -> "降水概率偏高，优先安排室内活动。"
-            else -> "适合安排户外活动，注意按温度增减衣物。"
+            temperature == null -> "温度信息暂缺，活动前请确认天气并按自身情况安排强度。"
+            else -> "户外活动注意按体感增减衣物，及时补水。"
+        } + when {
+            (weather.uvIndex ?: 0.0) >= 6 -> " 紫外线较强，使用遮阳与防晒措施。"
+            weather.sunshineHours != null && weather.sunshineHours >= 6 -> " 日照时间较长，留意遮阳。"
+            else -> ""
         }
 
         val delta = if (weather.next24hMinC != null && weather.next24hMaxC != null) {

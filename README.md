@@ -1,5 +1,7 @@
 # 晴时天气 App
 
+DeepSeek 智能生活建议及天气预报风险邮件通知的本机配置见 [server/ADVICE_README.md](server/ADVICE_README.md)。仅在服务端 `server/.env` 配置凭据；邮件 SMTP 授权码不进入 App。
+
 Android 原生 Kotlin + Jetpack Compose 天气课程项目。天气首页参考 [FengYunWeather](https://github.com/wdsqjq/FengYunWeather) 的全屏场景构图，插画与天气图标使用 Compose Canvas 绘制。
 
 ## 运行
@@ -61,3 +63,7 @@ app/src/main/java/com/example/weather_app/
 ## 协作
 
 每人从最新 `main` 创建任务分支，用 `git add 文件路径` 选择自己的改动，提交并推送分支，再通过 Pull Request 合并。不要提交 `local.properties`、构建产物或密钥。
+
+## 本地界面整合
+
+保留每日预报按钮、每日温度曲线、曲线点按与拖动读数、天气配色及生活建议卡片。页面使用真实快照；每日接口未提供的指标显示暂无，不生成演示值。生活建议通过 AppGraph.adviceRepository 调用本机 DeepSeek 代理；配置密钥后生成 AI 建议，失败时明确标注本地规则。

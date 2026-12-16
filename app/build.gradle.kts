@@ -15,6 +15,9 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        val adviceUrl = providers.gradleProperty("ADVICE_API_URL")
+            .orElse("http://127.0.0.1:8787/api/v1/advice").get()
+        buildConfigField("String", "ADVICE_API_URL", "\"${adviceUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -32,6 +35,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

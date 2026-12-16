@@ -2,6 +2,7 @@
 .idea/
 .kotlin/
 **/build/
+**/node_modules/
 .gradle
 /local.properties
 /.idea/caches
@@ -20,7 +21,8 @@ local.properties
 server/data/
 server/.gradle/
 .env
-.env.local
+.env.*
+!.env.example
 *.jks
 .local-downloads/
 .local/
