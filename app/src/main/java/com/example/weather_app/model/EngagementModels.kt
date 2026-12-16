@@ -1,7 +1,7 @@
 package com.example.weather_app.model
 
 /**
- * 队友模块共用的对接模型（图片共享 / 大模型建议 / 出行窗口 / 邮件订阅）。
+ * 队友模块共用的对接模型（图片共享 / 大模型建议 / 出行窗口）。
  * 只放契约，不放实现：这些模块的实现者按此结构实现并接入 AppGraph。
  */
 
@@ -80,14 +80,4 @@ data class AdviceBundle(
     val outdoor: AdviceItem,
     val temperatureChange: AdviceItem,
     val disclaimer: String = "AI 生成的日常生活建议，仅供参考",
-)
-
-// ------------------------------------------------------------ 邮件订阅（创新项）
-
-data class EmailSubscriptionState(
-    val bindingStatus: String = "UNBOUND",
-    val maskedEmail: String? = null,
-    val verified: Boolean = false,
-    val enabled: Boolean = false,
-    val revision: Long = 0,
 )

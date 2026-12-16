@@ -47,7 +47,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -211,7 +210,6 @@ private fun WeatherApp() {
                     onRemove = state::removeCity,
                     onClearMessage = state::clearMessage,
                     modifier = Modifier.padding(inset),
-                    alertRepository = graph.weatherAlertRepository,
                 )
 
                 selectedDay != null -> state.snapshot?.let { snapshot ->
@@ -1136,18 +1134,7 @@ internal fun CityScreen(
     onRemove: (String) -> Unit,
     onClearMessage: () -> Unit,
     modifier: Modifier = Modifier,
-    alertRepository: com.example.weather_app.data.repo.WeatherAlertRepository =
-        com.example.weather_app.data.repo.WeatherAlertRepository(com.example.weather_app.BuildConfig.ADVICE_API_URL),
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val alertPreferences = remember { context.getSharedPreferences("weather_alerts", android.content.Context.MODE_PRIVATE) }
-    var alertEmail by remember { mutableStateOf(alertPreferences.getString("recipient", "").orEmpty()) }
-    var enabledAlertCities by remember {
-        mutableStateOf(alertPreferences.getStringSet("city_ids", emptySet())?.toSet().orEmpty())
-    }
-    var alertBusyCities by remember { mutableStateOf(emptySet<String>()) }
-    var alertMessage by remember { mutableStateOf<String?>(null) }
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1178,26 +1165,6 @@ internal fun CityScreen(
                 }
             }
             Spacer(Modifier.height(4.dp))
-        }
-
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("天气预警邮件", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    OutlinedTextField(
-                        value = alertEmail,
-                        onValueChange = { alertEmail = it; alertMessage = null },
-                        modifier = Modifier.fillMaxWidth(), singleLine = true,
-                        enabled = enabledAlertCities.isEmpty() && alertBusyCities.isEmpty(),
-                        label = { Text("接收邮箱") }, placeholder = { Text("name@qq.com") },
-                        shape = RoundedCornerShape(14.dp),
-                        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
-                    )
-                    Text("为需要关注的城市开启预警，风险天气每10分钟检查一次。", color = Muted, fontSize = 12.sp)
-                    alertMessage?.let { Text(it, color = if (it.startsWith("已")) Sky else Color(0xFFC1502E), fontSize = 12.sp) }
-                    if (enabledAlertCities.isNotEmpty()) Text("请先关闭所有城市的预警，再更换邮箱。", color = Muted, fontSize = 11.sp)
-                }
-            }
         }
 
         if (cityUi.query.isNotBlank()) {
@@ -1260,62 +1227,7 @@ internal fun CityScreen(
                             Text(cityUi.summaries[city.id] ?: "天气尚未加载", color = Muted, fontSize = 12.sp)
                         }
                     }
-                TextButton(onClick = {
-                    if (city.id in enabledAlertCities) {
-                        alertBusyCities = alertBusyCities + city.id
-                        scope.launch {
-                            val savedEmail = alertPreferences.getString("recipient", "").orEmpty()
-                            when (val result = alertRepository.setSubscription(savedEmail, city, false)) {
-                                is com.example.weather_app.core.AppResult.Success -> {
-                                    val next = enabledAlertCities - city.id
-                                    enabledAlertCities = next
-                                    alertPreferences.edit().putStringSet("city_ids", next).apply()
-                                    onRemove(city.id)
-                                }
-                                is com.example.weather_app.core.AppResult.Failure -> alertMessage = "关闭该城市邮件预警失败，请检查服务连接后重试"
-                            }
-                            alertBusyCities = alertBusyCities - city.id
-                        }
-                    } else onRemove(city.id)
-                }, modifier = Modifier.heightIn(min = 48.dp)) { Text("删除", color = Muted) }
-                }
-                androidx.compose.material3.HorizontalDivider(color = Color(0xFFE9EEF6))
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_mail), contentDescription = null, tint = if (city.id in enabledAlertCities) Sky else Muted, modifier = Modifier.size(18.dp))
-                    Text("邮件天气预警", color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                    if (city.id in alertBusyCities) {
-                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        Switch(checked = city.id in enabledAlertCities, onCheckedChange = { enable ->
-                            if (alertEmail.isBlank()) {
-                                alertMessage = "请先填写接收邮箱"
-                            } else {
-                                alertBusyCities = alertBusyCities + city.id
-                                scope.launch {
-                                    val savedEmail = alertPreferences.getString("recipient", "").orEmpty()
-                                    val targetEmail = if (enable) alertEmail.trim() else savedEmail
-                                    when (val result = alertRepository.setSubscription(targetEmail, city, enable)) {
-                                        is com.example.weather_app.core.AppResult.Success -> {
-                                            alertEmail = targetEmail
-                                            val next = if (enable) enabledAlertCities + city.id else enabledAlertCities - city.id
-                                            enabledAlertCities = next
-                                            alertPreferences.edit().putString("recipient", targetEmail).putStringSet("city_ids", next).apply()
-                                            alertMessage = if (enable) "已开启${city.name}天气邮件预警" else "已关闭${city.name}天气邮件预警"
-                                        }
-                                        is com.example.weather_app.core.AppResult.Failure -> {
-                                            val code = result.detail?.let { runCatching { org.json.JSONObject(it).optString("error") }.getOrNull() ?: it }
-                                            alertMessage = when (code) {
-                                                "SMTP_NOT_CONFIGURED" -> "服务端尚未配置 QQ 邮箱 SMTP"
-                                                "INVALID_INPUT" -> "请检查邮箱地址"
-                                                else -> "预警设置失败，请检查服务连接后重试"
-                                            }
-                                        }
-                                    }
-                                    alertBusyCities = alertBusyCities - city.id
-                                }
-                            }
-                        }, modifier = Modifier.heightIn(min = 48.dp))
-                    }
+                TextButton(onClick = { onRemove(city.id) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("删除", color = Muted) }
                 }
             }
         }

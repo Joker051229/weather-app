@@ -1,6 +1,6 @@
 # 晴时天气 App
 
-DeepSeek 智能生活建议及天气预报风险邮件通知的本机配置见 [server/ADVICE_README.md](server/ADVICE_README.md)。仅在服务端 `server/.env` 配置凭据；邮件 SMTP 授权码不进入 App。
+DeepSeek 智能生活建议的本机配置见 [server/ADVICE_README.md](server/ADVICE_README.md)。仅在服务端 `server/.env` 配置模型密钥。
 
 Android 原生 Kotlin + Jetpack Compose 天气课程项目。天气首页参考 [FengYunWeather](https://github.com/wdsqjq/FengYunWeather) 的全屏场景构图，插画与天气图标使用 Compose Canvas 绘制。
 

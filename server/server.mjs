@@ -1,8 +1,5 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
-import { resolve } from 'node:path';
-import nodemailer from 'nodemailer';
-import { createWeatherAlertService, readJsonBody } from './weather-alerts.mjs';
 
 const categories = ['clothing', 'travel', 'outdoor', 'temperatureChange'];
 const ranges = {
@@ -73,13 +70,6 @@ export function createAdviceServer({
   model = process.env.DEEPSEEK_MODEL || 'deepseek-flash',
   timeoutMs = 25_000,
   clock = Date.now,
-  mailUser = process.env.QQ_SMTP_USER,
-  mailAuthCode = process.env.QQ_SMTP_AUTH_CODE,
-  mailFrom = process.env.QQ_SMTP_FROM || mailUser,
-  alertsFile = process.env.ALERTS_FILE || resolve('.local/weather-alert-subscriptions.json'),
-  alertIntervalMs = 10 * 60 * 1000,
-  alertFetchForecast,
-  alertSendMail,
 } = {}) {
   // ponytail: 单进程内存缓存，课程本机代理足够；部署多实例后再考虑共享缓存。
   const cache = new Map();
@@ -124,38 +114,13 @@ export function createAdviceServer({
     try { return await task; } finally { pending.delete(key); }
   }
 
-  let sendMail = alertSendMail;
-  if (!sendMail && mailUser?.trim() && mailAuthCode?.trim() && mailFrom?.trim()) {
-    const transport = nodemailer.createTransport({
-      host: 'smtp.qq.com', port: 465, secure: true,
-      auth: { user: mailUser.trim(), pass: mailAuthCode.trim() },
-    });
-    sendMail = message => transport.sendMail({ from: mailFrom.trim(), ...message });
-  }
-  const alertService = createWeatherAlertService({
-    subscriptionsFile: alertsFile, sendMail, smtpConfigured: typeof sendMail === 'function',
-    fetchForecast: alertFetchForecast, intervalMs: alertIntervalMs, clock,
-    log: message => console.warn(message),
-  });
-
   const server = createServer(async (req, res) => {
     const send = (status, body) => {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(body));
     };
     if (req.url === '/health' && req.method === 'GET') {
-      send(200, { ok: true, modelConfigured: Boolean(apiKey?.trim()), alertsConfigured: Boolean(sendMail), model });
-      return;
-    }
-    if (req.url === '/api/v1/alerts/subscriptions' && ['POST', 'DELETE'].includes(req.method)) {
-      if (!req.headers['content-type']?.startsWith('application/json')) { send(415, { error: 'JSON_REQUIRED' }); return; }
-      try {
-        const raw = await readJsonBody(req);
-        if (req.method === 'POST') send(200, await alertService.subscribe(raw));
-        else send(200, await alertService.unsubscribe(raw));
-      } catch (error) {
-        send(error.status || 500, { error: error.code || 'INTERNAL_ERROR' });
-      }
+      send(200, { ok: true, modelConfigured: Boolean(apiKey?.trim()), model });
       return;
     }
     if (req.url !== '/api/v1/advice' || req.method !== 'POST') { send(404, { error: 'NOT_FOUND' }); return; }
@@ -177,9 +142,6 @@ export function createAdviceServer({
     }
   });
   server.requestTimeout = 30_000;
-  server.alertService = alertService;
-  server.on('listening', () => alertService.start());
-  server.on('close', () => alertService.stop());
   return server;
 }
 

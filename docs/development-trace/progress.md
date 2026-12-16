@@ -258,3 +258,9 @@
 - `npm.cmd test`：9 项通过；Android Debug/unit/androidTest 构建通过；Pixel_5 上与 AI 建议、城市、预警、SQLite 相关的 21 项 instrumentation 测试通过（另有 2 项显式需实时 DeepSeek 的测试按设计跳过）。
 - 全量 Android instrumentation 中 3 项图片服务器 HTTP 测试因本机 Ktor 图片服务未在 8080 运行而失败；该环境限制不影响上述设备测试。
 - `.env` 保持 Git 忽略，确认没有将 SMTP 密钥纳入暂存区。
+
+## 2026-12-16 | TASK-20261216-010 | 删除天气预警推送
+
+- 用户要求删除预警推送。已移除 Android 城市页邮箱与开关、预警订阅客户端、Node 风险轮询与 SMTP 装配，并清理邮件依赖、配置与说明；保留 DeepSeek 建议和实景图片共享。
+- Node 3 项测试、Android 23 项单元测试及 CityScreenTest 2 项设备测试通过；Debug 与测试 APK 构建成功，新版已安装至模拟器。旧订阅 POST/DELETE 接口实测返回 404。
+- git diff --check 通过；本机 .env 未读取、修改或提交。构建指定现有 Android Studio JBR 25 路径，未修改 Gradle 工具链配置。

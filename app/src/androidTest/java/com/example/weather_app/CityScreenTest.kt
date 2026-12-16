@@ -27,8 +27,6 @@ class CityScreenTest {
         compose.onNodeWithText("城市管理").assertIsDisplayed()
         compose.onNodeWithText("添加常用城市，快速切换天气").assertIsDisplayed()
         compose.onNodeWithText("搜索城市").assertIsDisplayed()
-        compose.onNodeWithText("天气预警邮件").assertIsDisplayed()
-        compose.onNodeWithText("接收邮箱").assertIsDisplayed()
         compose.onNodeWithText("我的城市").assertIsDisplayed()
         compose.onNodeWithText("长沙 · 湖南 · CN").assertIsDisplayed()
         compose.onNodeWithText("天气尚未加载").assertIsDisplayed()

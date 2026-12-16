@@ -7,9 +7,6 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
-    "test": "node --test server.test.mjs weather-alerts.test.mjs"
-  },
-  "dependencies": {
-    "nodemailer": "^10.6.7"
+    "test": "node --test server.test.mjs"
   }
 }
