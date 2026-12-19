@@ -52,7 +52,7 @@ class OpenMeteoGateway(
             query = mapOf(
                 "latitude" to city.latitude.toString(),
                 "longitude" to city.longitude.toString(),
-                "current" to "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,surface_pressure",
+                "current" to "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,surface_pressure,is_day",
                 "hourly" to "temperature_2m,weather_code,precipitation_probability,wind_speed_10m",
                 "daily" to "weather_code,temperature_2m_max,temperature_2m_min,sunshine_duration,uv_index_max",
                 "timezone" to city.timezone.ifBlank { "auto" },
@@ -110,13 +110,14 @@ class OpenMeteoGateway(
         if (observedSeconds <= 0L) return null
         val code = obj.optInt("weather_code", Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }
         return CurrentConditions(
-            temperatureC = obj.doubleOrNull("temperature_2m"),
-            feelsLikeC = obj.doubleOrNull("apparent_temperature"),
-            humidityPercent = obj.doubleOrNull("relative_humidity_2m"),
-            windSpeedMps = obj.doubleOrNull("wind_speed_10m"),
-            pressureHpa = obj.doubleOrNull("surface_pressure"),
+            temperatureC = obj.doubleOrNull("temperature_2m", -100.0, 70.0),
+            feelsLikeC = obj.doubleOrNull("apparent_temperature", -120.0, 90.0),
+            humidityPercent = obj.doubleOrNull("relative_humidity_2m", 0.0, 100.0),
+            windSpeedMps = obj.doubleOrNull("wind_speed_10m", 0.0, 150.0),
+            pressureHpa = obj.doubleOrNull("surface_pressure", 800.0, 1200.0),
             conditionCode = code?.toString(),
             conditionText = code?.let { WeatherCodes.of(it).text },
+            isDay = when (obj.optInt("is_day", -1)) { 0 -> false; 1 -> true; else -> null },
             observedAt = observedSeconds * 1000L,
         )
     }
@@ -142,10 +143,10 @@ class OpenMeteoGateway(
                 add(
                     HourlyDetail(
                         timeMillis = seconds * 1000L,
-                        temperatureC = temps?.doubleOrNull(index),
+                        temperatureC = temps?.doubleOrNull(index, -100.0, 70.0),
                         conditionCode = codes?.intOrNull(index)?.toString(),
-                        precipitationProbabilityPercent = precip?.doubleOrNull(index),
-                        windSpeedMps = winds?.doubleOrNull(index),
+                        precipitationProbabilityPercent = precip?.doubleOrNull(index, 0.0, 100.0),
+                        windSpeedMps = winds?.doubleOrNull(index, 0.0, 150.0),
                     ),
                 )
             }
@@ -165,11 +166,14 @@ class OpenMeteoGateway(
                 val seconds = times.optLong(index, 0L)
                 if (seconds <= 0L) continue
                 val code = codes?.intOrNull(index)
+                val min = mins?.doubleOrNull(index, -100.0, 70.0)
+                val max = maxes?.doubleOrNull(index, -100.0, 70.0)
+                if (min != null && max != null && min > max) continue
                 add(
                     DailyForecast(
                         date = localIsoDate(seconds, zone),
-                        minC = mins?.doubleOrNull(index),
-                        maxC = maxes?.doubleOrNull(index),
+                        minC = min,
+                        maxC = max,
                         conditionCode = code?.toString(),
                         conditionText = code?.let { WeatherCodes.of(it).text },
                         sunshineHours = sunshine?.doubleOrNull(index)?.takeIf { it in 0.0..86400.0 }?.div(3600.0),
@@ -192,11 +196,15 @@ class OpenMeteoGateway(
     }
 }
 
-private fun JSONObject.doubleOrNull(key: String): Double? =
-    if (!has(key) || isNull(key)) null else optDouble(key, Double.NaN).takeIf { it.isFinite() }
+private fun JSONObject.doubleOrNull(key: String, min: Double? = null, max: Double? = null): Double? =
+    if (!has(key) || isNull(key)) null else optDouble(key, Double.NaN).takeIf {
+        it.isFinite() && (min == null || it >= min) && (max == null || it <= max)
+    }
 
-private fun JSONArray.doubleOrNull(index: Int): Double? =
-    if (index >= length() || isNull(index)) null else optDouble(index, Double.NaN).takeIf { it.isFinite() }
+private fun JSONArray.doubleOrNull(index: Int, min: Double? = null, max: Double? = null): Double? =
+    if (index >= length() || isNull(index)) null else optDouble(index, Double.NaN).takeIf {
+        it.isFinite() && (min == null || it >= min) && (max == null || it <= max)
+    }
 
 private fun JSONArray.intOrNull(index: Int): Int? =
     if (index >= length() || isNull(index)) null else optInt(index, Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }

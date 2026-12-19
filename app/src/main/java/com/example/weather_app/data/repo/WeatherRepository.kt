@@ -22,6 +22,7 @@ data class WeatherLoad(
     val freshness: Freshness,
     val ageMillis: Long,
     val fromCache: Boolean,
+    val localSaveFailed: Boolean = false,
 )
 
 /**
@@ -146,8 +147,16 @@ class WeatherRepository(
                 }
 
                 // 缓存写失败不阻塞展示，但要在 UI 上提示「未保存」。
-                store.saveSnapshot(snapshot, recordHistory = true)
-                AppResult.Success(WeatherLoad(snapshot, Freshness.FRESH, ageMillis = 0, fromCache = false))
+                val saved = store.saveSnapshot(snapshot, recordHistory = true)
+                AppResult.Success(
+                    WeatherLoad(
+                        snapshot,
+                        Freshness.FRESH,
+                        ageMillis = 0,
+                        fromCache = false,
+                        localSaveFailed = saved is AppResult.Failure,
+                    ),
+                )
             }
         }
     }

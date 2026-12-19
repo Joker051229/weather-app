@@ -55,6 +55,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,6 +124,7 @@ private fun WeatherApp() {
     var showLocalData by remember { mutableStateOf(false) }
     var selectedDay by remember { mutableStateOf<DaySummary?>(null) }
     val context=LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     fun navigate(page:String) {
         showCities=page=="cities";showImages=page=="images";showLocalData=page=="local";showTrend=false
         selectedDay = null
@@ -161,6 +165,13 @@ private fun WeatherApp() {
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
         state.start(context.getSharedPreferences("weather_startup", android.content.Context.MODE_PRIVATE))
+    }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) state.refreshIfStale()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     BackHandler(enabled = showCities || showTrend || showImages || showLocalData || selectedDay != null) {
         navigate("weather")
@@ -276,7 +287,12 @@ private fun HomeScreen(
             onAdviceRetry = onAdviceRetry,
             onOpenDay = onOpenDay,
             refreshing = weatherUi.refreshing,
-            staleMessage = weatherUi.error,
+            staleMessage = weatherUi.error
+                ?: if (home.freshness == com.example.weather_app.model.Freshness.STALE) {
+                    "当前显示缓存天气，更新时间 ${home.updatedLabel}"
+                } else if (home.localSaveFailed) {
+                    "天气已显示，但本次未能保存到本地"
+                } else null,
             hint = weatherUi.hint,
             onRefresh = onRefresh,
             onOpenCities = onOpenCities,
@@ -446,7 +462,7 @@ private fun CurrentWeather(
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            if (!isCloudy || condition.contains("晴")) {
+            if (home.isDay != false && (!isCloudy || condition.contains("晴"))) {
                 val sun = androidx.compose.ui.geometry.Offset(w * 0.8f, h * 0.29f)
                 drawCircle(Color(0x33FFFFFF), radius = w * 0.32f, center = sun)
                 drawCircle(Color(0xFFFFD67B), radius = w * 0.075f, center = sun)

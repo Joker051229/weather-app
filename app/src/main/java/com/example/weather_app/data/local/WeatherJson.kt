@@ -25,7 +25,7 @@ internal object WeatherJson {
         s.current?.let { c -> put("current",JSONObject().apply {
             put("temperatureC",c.temperatureC);put("feelsLikeC",c.feelsLikeC);put("humidityPercent",c.humidityPercent)
             put("windSpeedMps",c.windSpeedMps);put("pressureHpa",c.pressureHpa)
-            put("conditionCode",c.conditionCode);put("conditionText",c.conditionText);put("observedAt",c.observedAt)
+            put("conditionCode",c.conditionCode);put("conditionText",c.conditionText);put("isDay",c.isDay);put("observedAt",c.observedAt)
         }) }
         put("hourly",array(s.hourly){ h -> JSONObject().apply {
             put("timeMillis",h.timeMillis);put("temperatureC",h.temperatureC);put("conditionCode",h.conditionCode)
@@ -41,7 +41,7 @@ internal object WeatherJson {
     fun decode(j:JSONObject):WeatherSnapshot {
         val current=j.optJSONObject("current")?.let { c -> CurrentConditions(c.number("temperatureC"),c.number("feelsLikeC"),
             c.number("humidityPercent"),c.number("windSpeedMps"),c.number("pressureHpa"),c.optionalText("conditionCode"),
-            c.optionalText("conditionText"),c.getLong("observedAt")) }
+            c.optionalText("conditionText"),if (c.isNull("isDay")) null else c.optBoolean("isDay"),c.getLong("observedAt")) }
         return WeatherSnapshot(j.getString("snapshotId"),city(j.getJSONObject("city")),current,
             j.getJSONArray("hourly").list{h->HourlyDetail(h.getLong("timeMillis"),h.number("temperatureC"),h.optionalText("conditionCode"),
                 h.number("precipitationProbabilityPercent"),h.number("windSpeedMps"))},

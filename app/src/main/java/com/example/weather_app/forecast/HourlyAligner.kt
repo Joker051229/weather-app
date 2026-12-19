@@ -70,6 +70,12 @@ object HourlyAligner {
             }
             val t1 = left.temperatureC!!
             val t2 = right.temperatureC!!
+            if (right.timeMillis - left.timeMillis > HOUR_MS * 2) {
+                return AppResult.Failure(
+                    AppError.CoverageMissing,
+                    "第 ${index} 点附近缺少连续逐小时样本，无法安全插值",
+                )
+            }
             val fraction = (target - left.timeMillis).toDouble() / (right.timeMillis - left.timeMillis).toDouble()
             val interpolatedTemp = t1 + (t2 - t1) * fraction
             points += HourlyWeather(target, interpolatedTemp.roundToInt())

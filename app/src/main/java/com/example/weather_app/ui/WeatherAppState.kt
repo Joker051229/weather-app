@@ -223,6 +223,18 @@ class WeatherAppState(
         loadWeather(city, force = true)
     }
 
+    /** 前台恢复时仅在当前天气缓存已过期后刷新，避免每次重组重复联网。 */
+    fun refreshIfStale() {
+        val city = currentCity ?: return
+        val now = System.currentTimeMillis()
+        if (weatherUi.phase == WeatherPhase.LOADING || weatherUi.refreshing) return
+        if (now - lastLoadAt < LOAD_GUARD_MS) return
+        val fetchedAt = snapshot?.fetchedAt ?: return
+        if (now - fetchedAt >= WeatherSnapshot.CURRENT_TTL_MILLIS) {
+            loadWeather(city, force = true)
+        }
+    }
+
     /** 趋势页数据：只在快照内部筛选，不重新联网。 */
     fun forecast(range: HourRange = HourRange.ALL): AppResult<com.example.weather_app.model.ForecastViewData> {
         val current = snapshot

@@ -11,6 +11,7 @@ data class CurrentConditions(
     val pressureHpa: Double? = null,
     val conditionCode: String? = null,
     val conditionText: String? = null,
+    val isDay: Boolean? = null,
     val observedAt: Long,
 )
 
