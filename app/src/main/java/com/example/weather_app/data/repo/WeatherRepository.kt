@@ -133,6 +133,7 @@ class WeatherRepository(
                     current = fetch.value.current,
                     hourly = fetch.value.hourly,
                     daily = fetch.value.daily,
+                    airQuality = fetch.value.airQuality,
                     source = "open-meteo",
                     fetchedAt = fetchedAt,
                     currentExpiresAt = fetchedAt + WeatherSnapshot.CURRENT_TTL_MILLIS,

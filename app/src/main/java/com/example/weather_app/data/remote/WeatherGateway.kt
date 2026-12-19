@@ -5,6 +5,7 @@ import com.example.weather_app.model.CityRef
 import com.example.weather_app.model.CurrentConditions
 import com.example.weather_app.model.DailyForecast
 import com.example.weather_app.model.HourlyDetail
+import com.example.weather_app.model.AirQuality
 
 /** 城市候选搜索网关（API-004）。替换供应商只需新增实现并改 AppGraph 装配。 */
 interface CitySearchGateway {
@@ -16,6 +17,7 @@ data class WeatherFetch(
     val current: CurrentConditions?,
     val hourly: List<HourlyDetail>,
     val daily: List<DailyForecast>,
+    val airQuality: AirQuality? = null,
 )
 
 /** 真实天气网关（API-006/007/008 的实现者）。 */

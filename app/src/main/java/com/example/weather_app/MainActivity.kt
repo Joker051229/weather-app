@@ -164,6 +164,9 @@ private fun WeatherApp() {
     }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (BuildConfig.DEBUG) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.example.weather_app.data.repo.ImageServiceSettings(context).importLocalPreview(context)
+        }
         state.start(context.getSharedPreferences("weather_startup", android.content.Context.MODE_PRIVATE))
     }
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
@@ -242,6 +245,12 @@ private fun WeatherApp() {
 
                 else -> HomeScreen(
                     weatherUi = state.weatherUi,
+                    weatherExtras = {
+                        state.snapshot?.takeIf { it.snapshotId == state.weatherUi.home?.snapshotId }?.let { snapshot ->
+                            com.example.weather_app.ui.WeatherExtras(snapshot)
+                            com.example.weather_app.ui.TravelWindowCard(snapshot, graph.localStore, graph.travelWindowEvaluator)
+                        }
+                    },
                     hasCities = state.cityUi.cities.isNotEmpty(),
                     advice = advice,
                     adviceLoading = adviceLoading,
@@ -262,6 +271,7 @@ private fun WeatherApp() {
 
 @Composable
 private fun HomeScreen(
+    weatherExtras: @Composable () -> Unit,
     advice: com.example.weather_app.model.AdviceBundle?,
     adviceLoading: Boolean,
     adviceScene: com.example.weather_app.model.AdviceScene,
@@ -280,6 +290,7 @@ private fun HomeScreen(
     when {
         home != null -> WeatherScreen(
             home = home,
+            weatherExtras = weatherExtras,
             advice = advice,
             adviceLoading = adviceLoading,
             adviceScene = adviceScene,
@@ -353,6 +364,7 @@ private fun HomeScreen(
 @Composable
 private fun WeatherScreen(
     home: HomeViewData,
+    weatherExtras: @Composable () -> Unit,
     advice: com.example.weather_app.model.AdviceBundle?,
     adviceLoading: Boolean,
     adviceScene: com.example.weather_app.model.AdviceScene,
@@ -408,6 +420,7 @@ private fun WeatherScreen(
                 } else {
                     DailyForecast(home, onOpenDay)
                 }
+                weatherExtras()
                 TravelAdviceCard(advice?.let { listOf(
                     TravelAdviceTip("穿衣", it.clothing.text), TravelAdviceTip("出行", it.travel.text),
                     TravelAdviceTip("户外", it.outdoor.text), TravelAdviceTip("温差", it.temperatureChange.text),
@@ -1069,6 +1082,8 @@ private fun DailyWeatherDetailScreen(snapshot: com.example.weather_app.model.Wea
                     Text(temperatureRange(day.minC, day.maxC), color = accent, fontSize = 32.sp, fontWeight = FontWeight.Light)
                     val daily = snapshot.daily.firstOrNull { it.date == day.date }
                     Text("日照 ${daily?.sunshineHours?.let { "%.1f小时".format(it) } ?: "暂无"} · 紫外线 ${daily?.uvIndex?.let { "%.1f".format(it) } ?: "暂无"}", color = Muted, fontSize = 12.sp)
+                    val zone = snapshot.city.timezone
+                    Text("日出 ${com.example.weather_app.ui.weatherTime(daily?.sunriseMillis, zone)} · 日落 ${com.example.weather_app.ui.weatherTime(daily?.sunsetMillis, zone)}", color = Muted, fontSize = 12.sp)
                 }
             }
         }

@@ -16,6 +16,7 @@ internal object WeatherJson {
         j.optionalText("adminArea"),j.optionalText("countryCode"),j.getDouble("latitude"),j.getDouble("longitude"),j.getString("timezone"))
     private fun JSONObject.optionalText(k:String)=if(isNull(k)) null else getString(k)
     private fun JSONObject.number(k:String)=if(isNull(k)) null else getDouble(k)
+    private fun JSONObject.longOrNull(k:String)=if(isNull(k)) null else getLong(k)
     private fun <T> array(items:List<T>, encode:(T)->JSONObject)=JSONArray().apply { items.forEach{put(encode(it))} }
     private fun <T> JSONArray.list(decode:(JSONObject)->T)=(0 until length()).map{decode(getJSONObject(it))}
     fun encode(s:WeatherSnapshot)=JSONObject().apply {
@@ -26,6 +27,10 @@ internal object WeatherJson {
             put("temperatureC",c.temperatureC);put("feelsLikeC",c.feelsLikeC);put("humidityPercent",c.humidityPercent)
             put("windSpeedMps",c.windSpeedMps);put("pressureHpa",c.pressureHpa)
             put("conditionCode",c.conditionCode);put("conditionText",c.conditionText);put("isDay",c.isDay);put("observedAt",c.observedAt)
+            put("visibilityMeters",c.visibilityMeters)
+        }) }
+        s.airQuality?.let { air -> put("airQuality",JSONObject().apply {
+            put("observedAt",air.observedAt);put("usAqi",air.usAqi);put("pm25",air.pm25)
         }) }
         put("hourly",array(s.hourly){ h -> JSONObject().apply {
             put("timeMillis",h.timeMillis);put("temperatureC",h.temperatureC);put("conditionCode",h.conditionCode)
@@ -35,19 +40,21 @@ internal object WeatherJson {
             put("date",d.date);put("minC",d.minC);put("maxC",d.maxC)
             put("conditionCode",d.conditionCode);put("conditionText",d.conditionText)
             put("sunshineHours",d.sunshineHours);put("uvIndex",d.uvIndex)
+            put("sunriseMillis",d.sunriseMillis);put("sunsetMillis",d.sunsetMillis)
         } })
         s.alignedHourly?.let { put("alignedHourly",array(it){ h -> JSONObject().put("timeMillis",h.timeMillis).put("temperature",h.temperature) }) }
     }
     fun decode(j:JSONObject):WeatherSnapshot {
         val current=j.optJSONObject("current")?.let { c -> CurrentConditions(c.number("temperatureC"),c.number("feelsLikeC"),
             c.number("humidityPercent"),c.number("windSpeedMps"),c.number("pressureHpa"),c.optionalText("conditionCode"),
-            c.optionalText("conditionText"),if (c.isNull("isDay")) null else c.optBoolean("isDay"),c.getLong("observedAt")) }
+            c.optionalText("conditionText"),if (c.isNull("isDay")) null else c.optBoolean("isDay"),c.getLong("observedAt"),c.number("visibilityMeters")) }
         return WeatherSnapshot(j.getString("snapshotId"),city(j.getJSONObject("city")),current,
             j.getJSONArray("hourly").list{h->HourlyDetail(h.getLong("timeMillis"),h.number("temperatureC"),h.optionalText("conditionCode"),
                 h.number("precipitationProbabilityPercent"),h.number("windSpeedMps"))},
-            j.getJSONArray("daily").list{d->DailyForecast(d.getString("date"),d.number("minC"),d.number("maxC"),d.optionalText("conditionCode"),d.optionalText("conditionText"),d.number("sunshineHours"),d.number("uvIndex"))},
+            j.getJSONArray("daily").list{d->DailyForecast(d.getString("date"),d.number("minC"),d.number("maxC"),d.optionalText("conditionCode"),d.optionalText("conditionText"),d.number("sunshineHours"),d.number("uvIndex"),d.longOrNull("sunriseMillis"),d.longOrNull("sunsetMillis"))},
             j.optJSONArray("alignedHourly")?.list{HourlyWeather(it.getLong("timeMillis"),it.getInt("temperature"))},
             j.getString("source"),j.getLong("fetchedAt"),j.getLong("currentExpiresAt"),j.getLong("forecastExpiresAt"),
-            j.getBoolean("derived"),j.getInt("schemaVersion"))
+            j.getBoolean("derived"),j.getInt("schemaVersion"),
+            j.optJSONObject("airQuality")?.let{AirQuality(it.getLong("observedAt"),it.number("usAqi"),it.number("pm25"))})
     }
 }

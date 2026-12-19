@@ -15,7 +15,7 @@ import com.example.weather_app.data.repo.RepositoryBackedWeatherDataSource
 import com.example.weather_app.data.repo.UnconfiguredImageRepository
 import com.example.weather_app.data.repo.WeatherRepository
 import com.example.weather_app.domain.TravelWindowEvaluator
-import com.example.weather_app.domain.UnavailableTravelWindowEvaluator
+import com.example.weather_app.domain.TravelWindowRules
 
 /**
  * ============================================================================
@@ -34,7 +34,7 @@ class AppGraph(
     val httpClient: HttpJsonClient = HttpJsonClient(),
     val imageRepository: ImageRepository = UnconfiguredImageRepository(),
     val adviceRepository: AdviceRepository = BackendAdviceRepository(BuildConfig.ADVICE_API_URL),
-    val travelWindowEvaluator: TravelWindowEvaluator = UnavailableTravelWindowEvaluator(),
+    val travelWindowEvaluator: TravelWindowEvaluator = TravelWindowRules(),
 ) {
 
     private val gateway = OpenMeteoGateway(httpClient)

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import com.example.weather_app.BuildConfig
 import com.example.weather_app.core.*
 import com.example.weather_app.model.*
 import java.security.KeyStore
@@ -11,6 +12,9 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import org.json.JSONObject
+import java.io.File
+import java.net.URI
 
 /** Private endpoint configuration; the service token is encrypted using the Android Keystore. */
 class ImageServiceSettings(context:Context) {
@@ -37,6 +41,31 @@ class ImageServiceSettings(context:Context) {
         val cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key())
         val encrypted=Base64.encodeToString(cipher.iv+cipher.doFinal(token.trim().toByteArray()),Base64.NO_WRAP)
         check(prefs.edit().putString("base_url",url.trim().trimEnd('/')).putString("token",encrypted).commit())
+    }
+
+    /** One-shot handoff written via adb run-as into private cache by the local preview script. */
+    internal fun importLocalPreview(context: Context) {
+        if (!BuildConfig.DEBUG) return
+        val file = File(context.cacheDir, "image-preview.json")
+        if (!file.isFile) return
+        val imported = try {
+            if (file.length() !in 1..4096) return
+            val config = JSONObject(file.readText())
+            val url = URI(config.getString("baseUrl"))
+            if (url.scheme != "http" || url.host != "127.0.0.1" || url.port !in 1..65535 ||
+                url.rawUserInfo != null || url.rawPath.isNotEmpty() || url.rawQuery != null || url.rawFragment != null ||
+                config.getLong("expiresAt") <= System.currentTimeMillis()) return
+            save(context, url.toString(), config.getString("token"))
+            true
+        } catch (_: Exception) {
+            // A bad local handoff must not prevent weather from opening.
+            false
+        } finally {
+            file.delete()
+        }
+        if (imported && !file.exists()) {
+            runCatching { File(context.cacheDir, "image-preview-ready").createNewFile() }
+        }
     }
 }
 

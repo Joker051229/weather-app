@@ -6,10 +6,24 @@
 
 ## 本机运行
 
+### 一条命令启动本地联调
+
+准备好 Git、Android Studio JBR、Android SDK，启动 API 30 或更高版本模拟器。在仓库根目录配置 `JAVA_HOME` 后执行：
+
+```powershell
+.\scripts\start-local-preview.ps1
+```
+
+它会构建 debug APK 和图片服务、安装应用、启动本机服务、设置 adb 端口转发并打开应用。进入“实景”即可选图，无需手填地址或令牌。连接仅通过 ADB 写入调试应用的私有缓存，导入后删除临时文件，令牌由 Android Keystore 加密保存。服务继续只监听回环地址。发布版及实际跨设备共享仍需可访问的 HTTPS 服务器与会话凭证。
+
+默认用 8080，可加 `-Port 8081`；多台设备连接时加 `-Serial emulator-5554` 指定目标。若使用临时英文盘符构建，从原检出目录调用脚本并加 `-CheckoutRoot W:\`。首次需要依赖下载，已缓存时可加 `-Offline`；如之前用镜像构建，加 `-DependencyMirror` 并传入同一镜像。再次运行会先停止同一检出目录管理的服务，保留服务器数据，生成并同步新令牌；不会终止无关进程。
+
+### 分步启动或手动配置
+
 准备 Git、Android Studio 自带的 JBR、Android SDK 及 API 30 或以上模拟器。使用仓库自带 Gradle Wrapper，无需另装 Gradle。以下命令在 Windows PowerShell 执行，JAVA_HOME 按实际安装位置修改：
 
 ```powershell
-git clone --branch feature/sqlite-image-sharing https://github.com/Joker051229/weather-app.git
+git clone https://github.com/Joker051229/weather-app.git
 Set-Location weather-app
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'

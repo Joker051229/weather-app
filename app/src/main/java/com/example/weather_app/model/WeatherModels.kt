@@ -13,6 +13,7 @@ data class CurrentConditions(
     val conditionText: String? = null,
     val isDay: Boolean? = null,
     val observedAt: Long,
+    val visibilityMeters: Double? = null,
 )
 
 data class HourlyDetail(
@@ -31,7 +32,11 @@ data class DailyForecast(
     val conditionText: String? = null,
     val sunshineHours: Double? = null,
     val uvIndex: Double? = null,
+    val sunriseMillis: Long? = null,
+    val sunsetMillis: Long? = null,
 )
+
+data class AirQuality(val observedAt: Long, val usAqi: Double?, val pm25: Double?)
 
 data class WeatherSnapshot(
     val snapshotId: String,
@@ -46,6 +51,7 @@ data class WeatherSnapshot(
     val forecastExpiresAt: Long,
     val derived: Boolean = false,
     val schemaVersion: Int = SCHEMA_VERSION,
+    val airQuality: AirQuality? = null,
 ) {
     companion object {
         const val SCHEMA_VERSION = 1

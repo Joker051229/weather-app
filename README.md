@@ -20,6 +20,8 @@ APK：`app/build/outputs/apk/debug/app-debug.apk`。需要 `android.permission.I
 
 - [SQLite 本地存储与验证步骤](docs/integration/sqlite-local-storage.md)：自动建库、四张业务表、持久化接入、重启恢复和测试。
 - [服务器本地部署说明](server/README.md)：环境准备、构建启动、模拟器连接、配置、数据备份和后续迁移。
+
+模拟器已启动且配置好 `JAVA_HOME` 后，执行 `.\scripts\start-local-preview.ps1` 可构建并启动图片服务、安装 App、转发端口并配置本地连接。打开 App 的“实景”即可联调。
 - [模块集成说明](docs/integration/local-storage-images.md)及[48 项测试与截图记录](docs/verification/local-integration.md)。
 
 手机 `weather_app.db` 在设备私有目录自动创建；服务器另存 `weather_server.db` 和 `images/`。克隆源码后各自初始化，无需下载或手动导入数据库文件。
@@ -29,6 +31,9 @@ APK：`app/build/outputs/apk/debug/app-debug.apk`。需要 `android.permission.I
 - 天气与城市检索接入 **Open-Meteo**（免费层，无需 API Key）：
   - 地理检索 `geocoding-api.open-meteo.com/v1/search`
   - 天气 `api.open-meteo.com/v1/forecast`（current + hourly + daily 一次取回）
+  - 能见度取当前天气（米转千米）；日出日落取每日预报并按城市时区展示。
+  - AQI（美国口径）和 PM2.5 来自 [Open-Meteo Air Quality API / CAMS ENSEMBLE](https://open-meteo.com/en/docs/air-quality-api) 模型估计；该接口失败时其他天气照常展示。
+- 首页“出行天气窗口”根据原生逐小时预报，在未来24小时的白天找至少连续2小时满足舒适温度、降雨概率<30%、风速<8 m/s 的时段。舒适温度可在卡片调整并保存到本机；过期或缺少必要数据的时段不推荐。
 - 上层只依赖 `WeatherGateway` / `CitySearchGateway` 接口，换供应商只需新增实现并在 `ui/AppGraph.kt` 装配。
 - 演示数据 `DemoWeatherDataSource` 只在显式注入时使用；真实服务失败时走缓存或分类错误，不会静默回退演示源。
 

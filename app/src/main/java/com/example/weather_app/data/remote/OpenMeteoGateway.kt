@@ -6,6 +6,7 @@ import com.example.weather_app.core.flatMap
 import com.example.weather_app.core.map
 import com.example.weather_app.forecast.WeatherCodes
 import com.example.weather_app.model.CityRef
+import com.example.weather_app.model.AirQuality
 import com.example.weather_app.model.CurrentConditions
 import com.example.weather_app.model.DailyForecast
 import com.example.weather_app.model.HourlyDetail
@@ -13,6 +14,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /**
  * Open-Meteo 网关（需求 6.1 API-004/006/007/008）。
@@ -26,6 +29,9 @@ import java.time.ZoneId
  */
 class OpenMeteoGateway(
     private val http: HttpJsonClient = HttpJsonClient(),
+    private val airHttp: HttpJsonClient = HttpJsonClient(connectTimeoutMs = 3_000, readTimeoutMs = 3_000),
+    private val forecastUrl: String = FORECAST_URL,
+    private val airUrl: String = AIR_QUALITY_URL,
 ) : CitySearchGateway, WeatherGateway {
 
     override suspend fun searchCityRefs(keyword: String, count: Int): AppResult<List<CityRef>> {
@@ -44,17 +50,20 @@ class OpenMeteoGateway(
         return response.map { doc -> parseCityRefs(doc, count) }
     }
 
-    override suspend fun fetch(city: CityRef, days: Int, horizonHours: Int): AppResult<WeatherFetch> {
-        if (!city.isValid()) return AppResult.Failure(AppError.InvalidCity, city.id)
+    override suspend fun fetch(city: CityRef, days: Int, horizonHours: Int): AppResult<WeatherFetch> = coroutineScope {
+        if (!city.isValid()) return@coroutineScope AppResult.Failure(AppError.InvalidCity, city.id)
 
+        val coordinates = mapOf("latitude" to city.latitude.toString(), "longitude" to city.longitude.toString())
+        val air = async {
+            val result = airHttp.getJson(airUrl, coordinates + mapOf("current" to "us_aqi,pm2_5", "timeformat" to "unixtime"))
+            (result as? AppResult.Success)?.value?.optJSONObject("current")?.let(::parseAirQuality)
+        }
         val response = http.getJson(
-            baseUrl = FORECAST_URL,
-            query = mapOf(
-                "latitude" to city.latitude.toString(),
-                "longitude" to city.longitude.toString(),
-                "current" to "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,surface_pressure,is_day",
+            baseUrl = forecastUrl,
+            query = coordinates + mapOf(
+                "current" to "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,surface_pressure,is_day,visibility",
                 "hourly" to "temperature_2m,weather_code,precipitation_probability,wind_speed_10m",
-                "daily" to "weather_code,temperature_2m_max,temperature_2m_min,sunshine_duration,uv_index_max",
+                "daily" to "weather_code,temperature_2m_max,temperature_2m_min,sunshine_duration,uv_index_max,sunrise,sunset",
                 "timezone" to city.timezone.ifBlank { "auto" },
                 "temperature_unit" to "celsius",
                 "wind_speed_unit" to "ms",
@@ -64,7 +73,7 @@ class OpenMeteoGateway(
             ),
         )
 
-        return response.map { doc ->
+        val weather = response.map { doc ->
             val zone = doc.optString("timezone").ifBlank { city.timezone }
             WeatherFetch(
                 current = parseCurrent(doc.optJSONObject("current")),
@@ -78,6 +87,17 @@ class OpenMeteoGateway(
                 AppResult.Success(fetch)
             }
         }
+        when (weather) {
+            is AppResult.Success -> AppResult.Success(weather.value.copy(airQuality = air.await()))
+            is AppResult.Failure -> weather.also { air.cancel() }
+        }
+    }
+
+    private fun parseAirQuality(obj: JSONObject): AirQuality? {
+        val time = obj.optLong("time").takeIf { it in 1..Long.MAX_VALUE / 1000 } ?: return null
+        val aqi = obj.doubleOrNull("us_aqi", 0.0)
+        val pm = obj.doubleOrNull("pm2_5", 0.0)
+        return if (aqi != null || pm != null) AirQuality(time * 1000, aqi, pm) else null
     }
 
     private fun parseCityRefs(doc: JSONObject, count: Int): List<CityRef> {
@@ -119,6 +139,7 @@ class OpenMeteoGateway(
             conditionText = code?.let { WeatherCodes.of(it).text },
             isDay = when (obj.optInt("is_day", -1)) { 0 -> false; 1 -> true; else -> null },
             observedAt = observedSeconds * 1000L,
+            visibilityMeters = obj.doubleOrNull("visibility", 0.0),
         )
     }
 
@@ -161,6 +182,8 @@ class OpenMeteoGateway(
         val mins = obj.optJSONArray("temperature_2m_min")
         val sunshine = obj.optJSONArray("sunshine_duration")
         val uv = obj.optJSONArray("uv_index_max")
+        val sunrise = obj.optJSONArray("sunrise")
+        val sunset = obj.optJSONArray("sunset")
         return buildList {
             for (index in 0 until times.length()) {
                 val seconds = times.optLong(index, 0L)
@@ -178,6 +201,8 @@ class OpenMeteoGateway(
                         conditionText = code?.let { WeatherCodes.of(it).text },
                         sunshineHours = sunshine?.doubleOrNull(index)?.takeIf { it in 0.0..86400.0 }?.div(3600.0),
                         uvIndex = uv?.doubleOrNull(index)?.takeIf { it in 0.0..30.0 },
+                        sunriseMillis = sunrise?.epochMillis(index),
+                        sunsetMillis = sunset?.epochMillis(index),
                     ),
                 )
             }
@@ -193,8 +218,12 @@ class OpenMeteoGateway(
         const val PROVIDER = "openmeteo"
         private const val GEO_URL = "https://geocoding-api.open-meteo.com/v1/search"
         private const val FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+        private const val AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
     }
 }
+
+private fun JSONArray.epochMillis(index: Int): Long? =
+    optLong(index, 0L).takeIf { it in 1..Long.MAX_VALUE / 1000 }?.times(1000L)
 
 private fun JSONObject.doubleOrNull(key: String, min: Double? = null, max: Double? = null): Double? =
     if (!has(key) || isNull(key)) null else optDouble(key, Double.NaN).takeIf {

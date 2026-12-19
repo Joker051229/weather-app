@@ -5,6 +5,8 @@ import com.example.weather_app.core.AppResult
 import com.example.weather_app.model.HourlyDetail
 import com.example.weather_app.model.TravelWindow
 import com.example.weather_app.model.UserPreferences
+import com.example.weather_app.model.WeatherSnapshot
+import com.example.weather_app.core.map
 
 /**
  * ============================================================================
@@ -13,11 +15,11 @@ import com.example.weather_app.model.UserPreferences
  * 责任人：创新性功能模块。
  *
  * 纯本地规则，不联网、不调用大模型，与大模型建议模块分工明确：
- * - 输入只读校验后的逐小时数据与用户偏好；
+ * - 输入以区间起点标记的小时数据，降水概率覆盖同一小时；
  * - 输出区间 [start, end)，至少 2 小时；数据缺失的时段不得推荐；
  * - 同一 ruleVersion 的规则变动要在 PR 说明，因为服务端邮件通知会复用同一规则版本。
  *
- * 实现类放在 domain/ 下并在 AppGraph 中替换 [UnavailableTravelWindowEvaluator]。
+ * 快照的有效期及白天覆盖由 [evaluateSnapshot] 检查。
  */
 interface TravelWindowEvaluator {
     val ruleVersion: String
@@ -29,14 +31,72 @@ interface TravelWindowEvaluator {
     ): AppResult<List<TravelWindow>>
 }
 
-/** 占位实现：创新模块交付前 UI 显示「出行窗口待接入」。 */
-class UnavailableTravelWindowEvaluator : TravelWindowEvaluator {
+private const val HOUR = 3_600_000L
+internal const val MAX_RAIN_PERCENT = 30.0
+internal const val MAX_WIND_MPS = 8.0
+
+internal fun UserPreferences.validTravelRange() =
+    comfortableMinC in -20.0..45.0 && comfortableMaxC in -20.0..45.0 && comfortableMinC < comfortableMaxC
+
+class TravelWindowRules : TravelWindowEvaluator {
     override val ruleVersion: String = "travel-window-v1"
 
     override fun evaluate(
         hours: List<HourlyDetail>,
         preferences: UserPreferences,
         nowMillis: Long,
-    ): AppResult<List<TravelWindow>> =
-        AppResult.Failure(AppError.Unavailable, "出行窗口规则尚未实现")
+    ): AppResult<List<TravelWindow>> {
+        if (!preferences.validTravelRange()) return AppResult.Failure(AppError.InvalidInput, "舒适温度范围无效")
+        val suitable = hours.filter { it.timeMillis in nowMillis..(nowMillis + 23 * HOUR) }
+            .groupBy { it.timeMillis }.values.mapNotNull { it.singleOrNull() }
+            .filter { hour ->
+                hour.temperatureC?.let { it in preferences.comfortableMinC..preferences.comfortableMaxC } == true &&
+                    hour.precipitationProbabilityPercent?.let { it >= 0 && it < MAX_RAIN_PERCENT } == true &&
+                    hour.windSpeedMps?.let { it >= 0 && it < MAX_WIND_MPS } == true
+            }.sortedBy { it.timeMillis }
+        val windows = mutableListOf<TravelWindow>()
+        var start: Long? = null
+        var end = 0L
+        fun finish() {
+            val from = start ?: return
+            if (end - from >= 2 * HOUR) windows += TravelWindow(from, end, "温度舒适，降雨概率和风速较低", "")
+        }
+        for (hour in suitable) {
+            if (start == null || hour.timeMillis != end) {
+                finish()
+                if (windows.size == 3) break
+                start = hour.timeMillis
+            }
+            end = hour.timeMillis + HOUR
+        }
+        if (windows.size < 3) finish()
+        return AppResult.Success(windows)
+    }
+}
+
+/** 只推荐完整落在日出日落之间的原生小时，缓存过期时停止推荐。 */
+fun TravelWindowEvaluator.evaluateSnapshot(
+    snapshot: WeatherSnapshot,
+    preferences: UserPreferences,
+    nowMillis: Long,
+): AppResult<List<TravelWindow>> {
+    if (nowMillis !in snapshot.fetchedAt until snapshot.forecastExpiresAt)
+        return AppResult.Failure(AppError.Unavailable, "预报已过期，请刷新天气")
+    val daylight = snapshot.daily.mapNotNull { day ->
+        val rise = day.sunriseMillis ?: return@mapNotNull null
+        val set = day.sunsetMillis ?: return@mapNotNull null
+        if (rise < set) rise to set else null
+    }
+    if (snapshot.hourly.isEmpty() || daylight.isEmpty())
+        return AppResult.Failure(AppError.CoverageMissing, "小时预报或日出日落数据不足")
+    val samplesByTime = snapshot.hourly.groupBy { it.timeMillis }
+    val daytimeHours = snapshot.hourly
+        .filter { hour -> daylight.any { (rise, set) -> hour.timeMillis in rise..(set - HOUR) } }
+        .map { hour ->
+            // Open-Meteo reports precipitation probability at the end of its one-hour interval.
+            val endingSample = samplesByTime[hour.timeMillis + HOUR]?.singleOrNull()
+            hour.copy(precipitationProbabilityPercent = endingSample?.precipitationProbabilityPercent)
+        }
+    return evaluate(daytimeHours, preferences, nowMillis)
+        .map { windows -> windows.map { it.copy(snapshotId = snapshot.snapshotId) } }
 }
