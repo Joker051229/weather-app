@@ -7,6 +7,8 @@ import com.example.weather_app.core.AppError
 import com.example.weather_app.core.AppResult
 import com.example.weather_app.data.repo.AddCityResult
 import com.example.weather_app.data.repo.CurrentCityState
+import com.example.weather_app.core.valueOrNull
+import com.example.weather_app.forecast.nextHourlyForecast
 import com.example.weather_app.model.CityRef
 import com.example.weather_app.model.HourRange
 import com.example.weather_app.model.WeatherSnapshot
@@ -47,6 +49,8 @@ class WeatherAppState(
     private var lastLoadAt = 0L
     private var lastManualRefreshAt = 0L
     private var currentCity: CityRef? = null
+    private var pendingCityId: String? = null
+    private var selectionVersion = 0L
 
     fun start(preferences: android.content.SharedPreferences) {
         if (started) return
@@ -71,13 +75,6 @@ class WeatherAppState(
                     savedIds = listState.cities.map { it.id }.toSet(),
                 )
                 refreshSummaries(listState.cities)
-                if (listState.cities.isEmpty()) {
-                    currentCity = null
-                    snapshot = null
-                    weatherUi = WeatherUiState(phase = WeatherPhase.EMPTY)
-                } else if (listState.cities.none { it.id == currentCity?.id }) {
-                    selectCity(listState.cities.first().id)
-                }
             }
         }
 
@@ -85,14 +82,7 @@ class WeatherAppState(
             graph.cityRepository.observeCurrentCity().collect { state ->
                 when (state) {
                     is CurrentCityState.Selected -> {
-                        cityUi = cityUi.copy(currentId = state.city.id)
-                        if (state.city.id != currentCity?.id) {
-                            currentCity = state.city
-                            // FR-006：切城先清空异城视图，再加载本城。
-                            snapshot = null
-                            weatherUi = WeatherUiState(phase = WeatherPhase.LOADING)
-                            loadWeather(state.city, force = false)
-                        }
+                        if (pendingCityId == null) activateCity(state.city)
                     }
 
                     CurrentCityState.Empty -> {
@@ -117,8 +107,23 @@ class WeatherAppState(
         }
     }
 
+    private fun activateCity(city: CityRef) {
+        cityUi = cityUi.copy(currentId = city.id)
+        if (city.id == currentCity?.id) return
+        currentCity = city
+        snapshot = null
+        weatherUi = WeatherUiState(phase = WeatherPhase.LOADING)
+        loadWeather(city, force = false)
+    }
+
     fun search(keyword: String) {
-        cityUi = cityUi.copy(query = keyword, message = null)
+        cityUi = cityUi.copy(
+            query = keyword,
+            message = null,
+            candidates = emptyList(),
+            searchError = null,
+            searching = keyword.isNotBlank(),
+        )
         searchJob?.cancel()
         if (keyword.isBlank()) {
             cityUi = cityUi.copy(candidates = emptyList(), searching = false, searchError = null)
@@ -202,7 +207,26 @@ class WeatherAppState(
     }
 
     fun selectCity(cityId: String) {
-        scope.launch { graph.cityRepository.selectCity(cityId) }
+        if (pendingCityId == null && currentCity?.id == cityId) return
+        val version = ++selectionVersion
+        pendingCityId = cityId
+        activeRequest = ++requestCounter
+        currentCity = null
+        snapshot = null
+        weatherUi = WeatherUiState(phase = WeatherPhase.LOADING)
+        scope.launch {
+            val result = graph.cityRepository.selectCity(cityId)
+            val latest = graph.cityRepository.resolveStartupCity().valueOrNull()
+            if (version != selectionVersion) return@launch
+            pendingCityId = null
+            if (latest != null) {
+                activateCity(latest)
+            } else {
+                weatherUi = WeatherUiState(phase = WeatherPhase.EMPTY)
+                cityUi = cityUi.copy(currentId = null)
+            }
+            if (result is AppResult.Failure) cityUi = cityUi.copy(message = result.error.defaultMessage)
+        }
     }
 
     fun refresh() {
@@ -237,14 +261,14 @@ class WeatherAppState(
 
     /** 趋势页数据：只在快照内部筛选，不重新联网。 */
     fun forecast(range: HourRange = HourRange.ALL): AppResult<com.example.weather_app.model.ForecastViewData> {
-        val current = snapshot
+        val current = snapshot?.takeIf { it.city.id == currentCity?.id }
             ?: return AppResult.Failure(com.example.weather_app.core.AppError.CoverageMissing, "暂无快照")
         return graph.weatherRepository.forecastView(current, range)
     }
 
     private fun loadWeather(city: CityRef, force: Boolean) {
         val now = System.currentTimeMillis()
-        if (!force && city.id == lastLoadCityId && now - lastLoadAt < LOAD_GUARD_MS) return
+        if (!force && snapshot?.city?.id == city.id && city.id == lastLoadCityId && now - lastLoadAt < LOAD_GUARD_MS) return
 
         val requestId = ++requestCounter
         activeRequest = requestId
@@ -273,8 +297,7 @@ class WeatherAppState(
                     weatherUi = WeatherUiState(
                         phase = WeatherPhase.READY,
                         home = HomeViewData.from(result.value.snapshot, result.value),
-                        trendAvailable = result.value.snapshot.alignedHourly?.size ==
-                            com.example.weather_app.forecast.HourlyAligner.POINT_COUNT,
+                        trendAvailable = result.value.snapshot.nextHourlyForecast().size >= 2,
                     )
                 }
 

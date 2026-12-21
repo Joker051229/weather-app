@@ -1,5 +1,10 @@
 package com.example.weather_app.ui
 
+import android.graphics.ImageDecoder
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -59,7 +64,32 @@ fun ImageShareScreen(graph: AppGraph, city: CityRef?, modifier: Modifier = Modif
     var revision by remember { mutableStateOf(0) }
     var pending by remember(city?.id) { mutableStateOf<UploadImage?>(null) }
     var uploadKey by remember(city?.id) { mutableStateOf(UUID.randomUUID().toString()) }
+    var preview by remember(uploadKey, pending?.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var previewLoading by remember(uploadKey, pending?.uri) { mutableStateOf(pending != null) }
     var detail by remember { mutableStateOf<ImageResource?>(null) }
+
+    LaunchedEffect(uploadKey, pending?.uri) {
+        val uri = pending?.uri ?: return@LaunchedEffect
+        preview = withContext(Dispatchers.IO) {
+            try {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, Uri.parse(uri))) { decoder, info, _ ->
+                    val size = info.size
+                    val scale = minOf(1f, 1024f / maxOf(size.width, size.height))
+                    decoder.setTargetSize(
+                        (size.width * scale).toInt().coerceAtLeast(1),
+                        (size.height * scale).toInt().coerceAtLeast(1),
+                    )
+                }
+            } catch (_: java.io.IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }
+        previewLoading = false
+    }
 
     suspend fun load(next: String? = null) {
         if (city == null) return
@@ -82,7 +112,7 @@ fun ImageShareScreen(graph: AppGraph, city: CityRef?, modifier: Modifier = Modif
         if (uri != null) {
             pending = UploadImage(uri.toString(), context.contentResolver.getType(uri) ?: "image/*", 0)
             uploadKey = UUID.randomUUID().toString()
-            message = "图片已选择，确认上传后才会共享"
+            message = null
         }
     }
     LaunchedEffect(city?.id, revision) { if (city != null) load() }
@@ -98,7 +128,7 @@ fun ImageShareScreen(graph: AppGraph, city: CityRef?, modifier: Modifier = Modif
                     Text("实景分享", color = ShareInk, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                     Text(city?.displayLabel ?: "先在首页添加城市", color = ShareMuted, fontSize = 13.sp)
                 }
-                TextButton(onClick = { configure = true }) { Text("服务设置") }
+                if (!settings.managed) TextButton(onClick = { configure = true }) { Text("服务设置") }
             }
         }
 
@@ -128,15 +158,32 @@ fun ImageShareScreen(graph: AppGraph, city: CityRef?, modifier: Modifier = Modif
                                 Text("选好照片后确认上传，同城用户即可查看", color = ShareMuted, fontSize = 12.sp)
                             }
                         }
+                        if (pending != null) {
+                            val selected = preview
+                            when {
+                                selected != null -> Image(
+                                    bitmap = selected.asImageBitmap(),
+                                    contentDescription = "待上传照片预览",
+                                    modifier = Modifier.fillMaxWidth().height(220.dp)
+                                        .clip(RoundedCornerShape(14.dp)).background(SharePale),
+                                    contentScale = ContentScale.Fit,
+                                )
+                                previewLoading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                                else -> Text("无法预览这张照片，请重新选择", color = MaterialTheme.colorScheme.error)
+                            }
+                            TextButton(onClick = { pending = null; message = null }, enabled = !busy) {
+                                Text("取消选择")
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedButton(
                                 onClick = { picker.launch("image/*") },
                                 enabled = !busy,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(14.dp),
-                            ) { Text("选择照片") }
+                            ) { Text(if (pending == null) "选择照片" else "更换照片") }
                             Button(
-                                enabled = pending != null && !busy,
+                                enabled = pending != null && preview != null && !busy,
                                 onClick = {
                                     val image = pending ?: return@Button
                                     scope.launch {
@@ -254,9 +301,10 @@ fun ImageShareScreen(graph: AppGraph, city: CityRef?, modifier: Modifier = Modif
             title = { Text("实景服务连接") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("填写项目负责人提供的地址和访问令牌。留空令牌可保留原设置。")
+                    Text(if (settings.baseUrl.isBlank()) "填写负责人提供的服务器地址和访问码。"
+                        else "首次连接时输入负责人提供的访问码。")
                     OutlinedTextField(url, { url = it }, label = { Text("服务地址") }, singleLine = true)
-                    OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text("访问令牌") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text("访问码") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
@@ -267,7 +315,7 @@ fun ImageShareScreen(graph: AppGraph, city: CityRef?, modifier: Modifier = Modif
                         revision++
                         configure = false
                     } catch (e: Exception) {
-                        error = "无法保存，请检查服务地址与访问令牌"
+                        error = "无法保存，请检查服务地址与访问码"
                     }
                 }) { Text("保存") }
             },

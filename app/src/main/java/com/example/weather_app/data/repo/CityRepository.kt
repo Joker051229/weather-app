@@ -105,6 +105,6 @@ class CityRepository(
 
     companion object {
         const val MAX_CITIES = 20
-        const val MAX_CANDIDATES = 20
+        const val MAX_CANDIDATES = 32
     }
 }

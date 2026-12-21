@@ -15,13 +15,18 @@ import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
 import java.io.File
 import java.net.URI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Private endpoint configuration; the service token is encrypted using the Android Keystore. */
 class ImageServiceSettings(context:Context) {
     private val prefs=context.applicationContext.getSharedPreferences("image_service",Context.MODE_PRIVATE)
-    var baseUrl:String
-        get()=prefs.getString("base_url","")?:""
-        private set(value){prefs.edit().putString("base_url",value).apply()}
+    val managed: Boolean get() = BuildConfig.IMAGE_SERVICE_URL.isNotEmpty()
+    val baseUrl: String get() = BuildConfig.IMAGE_SERVICE_URL.ifEmpty { prefs.getString("base_url", "").orEmpty() }
+    private val urlKey get() = if (managed) "cloud_base_url" else "base_url"
+    private val tokenKey get() = if (managed) "cloud_token" else "token"
     private fun key():SecretKey {
         val store=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
         return (store.getKey("weather-image-service",null) as? SecretKey) ?: KeyGenerator.getInstance("AES","AndroidKeyStore").run {
@@ -31,7 +36,8 @@ class ImageServiceSettings(context:Context) {
         }
     }
     fun token():String { return try {
-        val bytes=Base64.decode(prefs.getString("token",null)?:return "",Base64.NO_WRAP)
+        if (prefs.getString(urlKey, null) != baseUrl) return ""
+        val bytes=Base64.decode(prefs.getString(tokenKey,null)?:return "",Base64.NO_WRAP)
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,bytes.copyOfRange(0,12)))
         String(cipher.doFinal(bytes.copyOfRange(12,bytes.size)),Charsets.UTF_8)
@@ -40,12 +46,12 @@ class ImageServiceSettings(context:Context) {
         HttpImageRepository(context,url.trim(),token.trim()) // Validate before replacing saved settings.
         val cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key())
         val encrypted=Base64.encodeToString(cipher.iv+cipher.doFinal(token.trim().toByteArray()),Base64.NO_WRAP)
-        check(prefs.edit().putString("base_url",url.trim().trimEnd('/')).putString("token",encrypted).commit())
+        check(prefs.edit().putString(urlKey,url.trim().trimEnd('/')).putString(tokenKey,encrypted).commit())
     }
 
     /** One-shot handoff written via adb run-as into private cache by the local preview script. */
     internal fun importLocalPreview(context: Context) {
-        if (!BuildConfig.DEBUG) return
+        if (!BuildConfig.DEBUG || managed) return
         val file = File(context.cacheDir, "image-preview.json")
         if (!file.isFile) return
         val imported = try {
@@ -69,13 +75,42 @@ class ImageServiceSettings(context:Context) {
     }
 }
 
-/** Reads current endpoint settings for each request, so a configuration change needs no app restart. */
 class ConfiguredImageRepository(private val context:Context):ImageRepository {
+    private val settings = ImageServiceSettings(context)
+    private val sessionLock = Mutex()
+
+    private suspend fun client(rejectedToken: String? = null): AppResult<HttpImageRepository> = sessionLock.withLock {
+        withContext(Dispatchers.IO) {
+            val base = settings.baseUrl
+            val token = settings.token().ifBlank { null }
+            if (base.isBlank() || (!settings.managed && token == null)) {
+                return@withContext AppResult.Failure(AppError.Unavailable, "请先配置实景服务连接")
+            }
+            val http = HttpImageRepository(context, base, token)
+            if (!settings.managed || (token != null && token != rejectedToken)) return@withContext AppResult.Success(http)
+            when (val guest = http.openGuestSession()) {
+                is AppResult.Failure -> guest
+                is AppResult.Success -> try {
+                    settings.save(context, base, guest.value)
+                    AppResult.Success(HttpImageRepository(context, base, guest.value))
+                } catch (_: Exception) {
+                    AppResult.Failure(AppError.Storage, "无法保存实景会话，请重试")
+                }
+            }
+        }
+    }
+
     private suspend fun <T> invoke(block:suspend (HttpImageRepository)->AppResult<T>):AppResult<T> {
-        val settings=ImageServiceSettings(context)
-        if(settings.baseUrl.isBlank() || settings.token().isBlank())return AppResult.Failure(AppError.Unavailable,"请先配置实景服务连接")
-        return try {block(HttpImageRepository(context,settings.baseUrl,settings.token()))}
-        catch(e:IllegalArgumentException){AppResult.Failure(AppError.InvalidInput,"服务连接设置无效")}
+        val first = when (val result = client()) {
+            is AppResult.Success -> result.value
+            is AppResult.Failure -> return result
+        }
+        val result = block(first)
+        if (!settings.managed || (result as? AppResult.Failure)?.error != AppError.Auth) return result
+        return when (val renewed = client(rejectedToken = first.token)) {
+            is AppResult.Success -> block(renewed.value)
+            is AppResult.Failure -> renewed
+        }
     }
     override suspend fun uploadImage(city:CityRef,image:UploadImage,idempotencyKey:String)=invoke{it.uploadImage(city,image,idempotencyKey)}
     override suspend fun listImages(cityId:String,cursor:String?,limit:Int)=invoke{it.listImages(cityId,cursor,limit)}

@@ -16,7 +16,7 @@ APK：`app/build/outputs/apk/debug/app-debug.apk`。需要 `android.permission.I
 
 ## SQLite 与实景图片共享
 
-本次交付包含手机 SQLite 持久化、独立 Ktor 图片服务器，以及 App 的选图确认上传、同城图片列表和详情。
+本项目支持手机 SQLite 持久化、独立 Ktor 图片服务器、上传前照片预览，以及同城图片列表和详情。
 
 - [SQLite 本地存储与验证步骤](docs/integration/sqlite-local-storage.md)：自动建库、四张业务表、持久化接入、重启恢复和测试。
 - [服务器本地部署说明](server/README.md)：环境准备、构建启动、模拟器连接、配置、数据备份和后续迁移。
@@ -33,7 +33,8 @@ APK：`app/build/outputs/apk/debug/app-debug.apk`。需要 `android.permission.I
   - 天气 `api.open-meteo.com/v1/forecast`（current + hourly + daily 一次取回）
   - 能见度取当前天气（米转千米）；日出日落取每日预报并按城市时区展示。
   - AQI（美国口径）和 PM2.5 来自 [Open-Meteo Air Quality API / CAMS ENSEMBLE](https://open-meteo.com/en/docs/air-quality-api) 模型估计；该接口失败时其他天气照常展示。
-- 首页“出行天气窗口”根据原生逐小时预报，在未来24小时的白天找至少连续2小时满足舒适温度、降雨概率<30%、风速<8 m/s 的时段。舒适温度可在卡片调整并保存到本机；过期或缺少必要数据的时段不推荐。
+- 搜索「湖南」等省级名称时，App 从离线目录列出本省市州。带省名的城市搜索用行政区域消歧。目录的标识、坐标和名单来源见[地名数据声明](app/src/main/resources/THIRD-PARTY-GEODATA.txt)。
+- 逐小时预报显示当前城市快照中的原始整点值，温度和天气状态按同一时间戳配对。
 - 上层只依赖 `WeatherGateway` / `CitySearchGateway` 接口，换供应商只需新增实现并在 `ui/AppGraph.kt` 装配。
 - 演示数据 `DemoWeatherDataSource` 只在显式注入时使用；真实服务失败时走缓存或分类错误，不会静默回退演示源。
 

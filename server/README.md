@@ -60,6 +60,7 @@ Android Studio 打开仓库根目录，同步并运行 debug `app`；也可执�
 
 | 接口 | 请求 | 正常响应 |
 |---|---|---|
+| 自动会话 | POST /api/v1/guest-sessions，访客模式开启时可用。续期可附带原 Bearer 令牌 | 201 {token} |
 | 上传 | POST /api/v1/images；Authorization:Bearer token；Idempotency-Key；multipart的cityRef/file/可选caption | 201 ImageResource |
 | 同城列表 | GET /api/v1/cities/{URL编码cityId}/images?limit=20&cursor=…；相同Authorization | 200 {items,nextCursor} |
 | 详情 | GET /api/v1/images/{id}；相同Authorization | 200 ImageResource |
@@ -85,13 +86,22 @@ cityRef使用id、provider、providerCityId、name、latitude、longitude、time
 | IMAGE_TOKENS | 允许的演示会话令牌，多个用逗号分隔；不写入代码 |
 | IMAGE_SIGNING_SECRET | 至少32字符，部署时生成并妥善保存；不提交Git |
 | IMAGE_TOKEN_EXPIRES_AT | 会话全局到期Unix毫秒；未设置时为服务启动后24小时 |
+| IMAGE_ALLOW_GUESTS | 默认关闭。设为 true 后允许 App 自动申请 24 小时访客会话，图片目录上限为 2 GiB |
 | PORT | 默认8080 |
 | IMAGE_BIND_HOST | 默认127.0.0.1，部署时按反向代理拓扑决定 |
 | IMAGE_PUBLIC_BASE_URL | 客户端可访问的根地址，生产设为实际HTTPS域名；影响返回图片URL |
 
 构建后发布`server/build/install/weather-image-server/`，服务器准备JDK17或更新兼容JDK，执行bin/weather-image-server（Windows用.bat）。通过受保护的环境配置设置凭据和绝对数据路径。HTTPS交由反向代理，限制请求体约6MiB；应用发布版不允许普通HTTP，本地HTTP例外只在debug且只限回环/模拟器宿主地址。
 
-迁移已有本地服务器数据时：停止源服务或使用SQLite一致性备份，复制weather_server.db与整个images/，配置IMAGE_DATA_DIR，再验证同一资源ID的列表、详情和图片可读。单实例部署，不让多个进程共享同一写入目录；以后横向扩容需重新设计存储并发和限流。本次交付源码、脚本与文档，尚未执行公网部署。
+公网免配置版需在服务器开启访客模式，并用以下参数构建 App。服务器的 `IMAGE_PUBLIC_BASE_URL` 设为同一个 HTTPS 根地址。
+
+```powershell
+.\gradlew.bat :app:assembleDebug '-PIMAGE_SERVICE_URL=https://images.example.org'
+```
+
+指定公网地址后，App 打开实景页时自动申请并加密保存会话。会话到期后续期，原上传重试继续使用同一个幂等身份。访客模式面向可访问该 HTTPS 服务的用户。反向代理应对会话申请和上传按 IP 限流，Ktor 的内部端口可保持仅监听回环地址。
+
+迁移已有本地服务器数据时，停止源服务或使用 SQLite 一致性备份，复制 weather_server.db 与整个 images/。配置 IMAGE_DATA_DIR 后，再验证同一资源 ID 的列表、详情和图片可读。当前存储与限流按单实例部署设计。
 
 Git 只提交源码、测试、无数据的 schema 和验证记录；运行产生的数据库、上传图片、令牌、签名密钥、日志、构建产物和 local.properties 均不属于交付源码，不要强制加入版本库。
 

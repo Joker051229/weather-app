@@ -15,6 +15,7 @@ import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
 /**
@@ -32,22 +33,46 @@ class OpenMeteoGateway(
     private val airHttp: HttpJsonClient = HttpJsonClient(connectTimeoutMs = 3_000, readTimeoutMs = 3_000),
     private val forecastUrl: String = FORECAST_URL,
     private val airUrl: String = AIR_QUALITY_URL,
+    private val geoUrl: String = GEO_URL,
 ) : CitySearchGateway, WeatherGateway {
 
-    override suspend fun searchCityRefs(keyword: String, count: Int): AppResult<List<CityRef>> {
-        val trimmed = keyword.trim()
-        if (trimmed.isEmpty()) return AppResult.Success(emptyList())
-
-        val response = http.getJson(
-            baseUrl = GEO_URL,
-            query = mapOf(
-                "name" to trimmed,
-                "count" to count.coerceIn(1, 20).toString(),
-                "language" to "zh",
-                "format" to "json",
-            ),
-        )
-        return response.map { doc -> parseCityRefs(doc, count) }
+    override suspend fun searchCityRefs(keyword: String, count: Int): AppResult<List<CityRef>> = coroutineScope {
+        val trimmed = keyword.trim().replace('，', ',')
+        if (trimmed.isEmpty()) return@coroutineScope AppResult.Success(emptyList())
+        val region = ChinaCityDirectory.parse(trimmed)
+        val limit = count.coerceIn(1, 32)
+        if (region != null && (region.place.isEmpty() || region.cities.isNotEmpty() || region.exactCityElsewhere)) {
+            return@coroutineScope AppResult.Success(region.cities.take(limit))
+        }
+        val name = region?.place ?: trimmed.substringBefore(',').trim()
+        val qualifier = region?.province ?: trimmed.substringAfter(',', "").trim()
+        val suffix = qualifier.takeIf { it.isNotBlank() }?.let { ",$it" }.orEmpty()
+        val qualifiedName = "$name$suffix"
+        // Two Chinese characters are treated as an exact name by Open-Meteo.
+        // Search the official city spelling too, e.g. 长沙市 alongside 长沙.
+        val chineseName = name.matches(Regex("[\\p{IsHan}]{2,8}"))
+        val queries = if (chineseName && name.last() !in "市区县镇乡州旗") {
+            listOf(qualifiedName, "${name}市$suffix")
+        } else listOf(qualifiedName)
+        val providerLimit = if (chineseName) limit else 100
+        val responses = queries.map { query -> async {
+            http.getJson(geoUrl, mapOf("name" to query, "count" to providerLimit.toString(), "language" to "zh", "format" to "json"))
+        } }.awaitAll()
+        val documents = responses.mapNotNull { (it as? AppResult.Success)?.value }
+        if (documents.isEmpty()) return@coroutineScope responses.filterIsInstance<AppResult.Failure>().first()
+        val matches = documents.flatMap(::parseCityRefs)
+            .filter { region == null || region.contains(it.admin1, it.ref.countryCode) }
+        fun sameName(place: PlaceMatch) = place.ref.name.removeSuffix("市").equals(name.removeSuffix("市"), true)
+        val hasExactCity = chineseName && suffix.isEmpty() && matches.any { sameName(it) && it.rank >= 2 }
+        AppResult.Success(matches
+            .filterNot { hasExactCity && sameName(it) && it.rank == 0 }
+            .distinctBy { it.ref.id }
+            .sortedWith(compareByDescending<PlaceMatch> { it.rank >= 2 && (!chineseName || sameName(it)) }
+                .thenByDescending { sameName(it) }
+                .thenByDescending { it.rank }
+                .thenByDescending { it.population })
+            .take(limit)
+            .map { it.ref })
     }
 
     override suspend fun fetch(city: CityRef, days: Int, horizonHours: Int): AppResult<WeatherFetch> = coroutineScope {
@@ -68,7 +93,6 @@ class OpenMeteoGateway(
                 "temperature_unit" to "celsius",
                 "wind_speed_unit" to "ms",
                 "timeformat" to "unixtime",
-                "past_hours" to "1",
                 "forecast_days" to days.coerceIn(1, 16).toString(),
             ),
         )
@@ -100,7 +124,9 @@ class OpenMeteoGateway(
         return if (aqi != null || pm != null) AirQuality(time * 1000, aqi, pm) else null
     }
 
-    private fun parseCityRefs(doc: JSONObject, count: Int): List<CityRef> {
+    private data class PlaceMatch(val ref: CityRef, val rank: Int, val population: Long, val admin1: String)
+
+    private fun parseCityRefs(doc: JSONObject): List<PlaceMatch> {
         val results = doc.optJSONArray("results") ?: return emptyList()
         return buildList {
             for (index in 0 until results.length()) {
@@ -109,19 +135,33 @@ class OpenMeteoGateway(
                 val name = item.optString("name").takeIf { it.isNotBlank() } ?: continue
                 val latitude = item.optDouble("latitude", Double.NaN)
                 val longitude = item.optDouble("longitude", Double.NaN)
+                val type = item.optString("feature_code")
+                val rank = when (type) {
+                    "PPLC", "PPLA" -> 3
+                    "PPLA2" -> 2
+                    "PPLA3" -> 1
+                    else -> 0
+                }
+                val region = (1..4).map { item.optString("admin$it") }
+                    .filter { it.isNotBlank() && it != name }.distinct()
+                val level = when (type) {
+                    "PPLA4" -> "乡镇级"
+                    "PPL", "PPLL", "PPLX" -> "同名地点"
+                    else -> null
+                }
                 val ref = CityRef(
                     provider = PROVIDER,
                     providerCityId = id,
                     name = name,
-                    adminArea = item.optString("admin1").takeIf { it.isNotBlank() },
+                    adminArea = (region + listOfNotNull(level)).joinToString(" · ").takeIf { it.isNotBlank() },
                     countryCode = item.optString("country_code").takeIf { it.isNotBlank() },
                     latitude = latitude,
                     longitude = longitude,
                     timezone = item.optString("timezone").ifBlank { "UTC" },
                 )
-                if (ref.isValid()) add(ref)
+                if (ref.isValid()) add(PlaceMatch(ref, rank, item.optLong("population"), item.optString("admin1")))
             }
-        }.distinctBy { it.id }.take(count)
+        }
     }
 
     private fun parseCurrent(obj: JSONObject?): CurrentConditions? {

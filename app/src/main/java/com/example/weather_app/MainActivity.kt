@@ -245,12 +245,6 @@ private fun WeatherApp() {
 
                 else -> HomeScreen(
                     weatherUi = state.weatherUi,
-                    weatherExtras = {
-                        state.snapshot?.takeIf { it.snapshotId == state.weatherUi.home?.snapshotId }?.let { snapshot ->
-                            com.example.weather_app.ui.WeatherExtras(snapshot)
-                            com.example.weather_app.ui.TravelWindowCard(snapshot, graph.localStore, graph.travelWindowEvaluator)
-                        }
-                    },
                     hasCities = state.cityUi.cities.isNotEmpty(),
                     advice = advice,
                     adviceLoading = adviceLoading,
@@ -271,7 +265,6 @@ private fun WeatherApp() {
 
 @Composable
 private fun HomeScreen(
-    weatherExtras: @Composable () -> Unit,
     advice: com.example.weather_app.model.AdviceBundle?,
     adviceLoading: Boolean,
     adviceScene: com.example.weather_app.model.AdviceScene,
@@ -290,7 +283,6 @@ private fun HomeScreen(
     when {
         home != null -> WeatherScreen(
             home = home,
-            weatherExtras = weatherExtras,
             advice = advice,
             adviceLoading = adviceLoading,
             adviceScene = adviceScene,
@@ -364,7 +356,6 @@ private fun HomeScreen(
 @Composable
 private fun WeatherScreen(
     home: HomeViewData,
-    weatherExtras: @Composable () -> Unit,
     advice: com.example.weather_app.model.AdviceBundle?,
     adviceLoading: Boolean,
     adviceScene: com.example.weather_app.model.AdviceScene,
@@ -395,7 +386,7 @@ private fun WeatherScreen(
                 ) {
                     Column {
                         Text("逐小时", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                        Text("查看从现在到 24 小时后的温度变化", color = Muted, fontSize = 12.sp)
+                        Text("查看未来 24 小时的整点预报", color = Muted, fontSize = 12.sp)
                     }
                     Text("›", color = Sky, fontSize = 28.sp)
                 }
@@ -420,7 +411,6 @@ private fun WeatherScreen(
                 } else {
                     DailyForecast(home, onOpenDay)
                 }
-                weatherExtras()
                 TravelAdviceCard(advice?.let { listOf(
                     TravelAdviceTip("穿衣", it.clothing.text), TravelAdviceTip("出行", it.travel.text),
                     TravelAdviceTip("户外", it.outdoor.text), TravelAdviceTip("温差", it.temperatureChange.text),
@@ -754,7 +744,7 @@ private fun TrendScreen(
             Column(Modifier.weight(1f)) {
                 Text("24小时温度趋势", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "${home?.cityName ?: "当前城市"} · 从现在到 24 小时后",
+                    "${home?.cityName ?: "当前城市"} · 未来 24 小时",
                     color = Muted,
                     fontSize = 12.sp,
                 )
@@ -772,7 +762,7 @@ private fun TrendScreen(
                     Text("趋势暂不可用", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        unavailableReason ?: "该城市的逐小时预报覆盖不足，无法生成 0—24 小时的 25 个点。",
+                        unavailableReason ?: "该城市的逐小时预报覆盖不足。",
                         color = Muted,
                         fontSize = 12.sp,
                     )
@@ -783,7 +773,7 @@ private fun TrendScreen(
 
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item {
-                TemperatureTrendChart(forecast.allPoints, accent = weatherDetailColors(home?.condition.orEmpty()).second, timezone = forecast.timezone, startMillis = forecast.startMillis)
+                TemperatureTrendChart(forecast.allPoints, accent = weatherDetailColors(home?.condition.orEmpty()).second, timezone = forecast.timezone)
                 if (forecast.derived) {
                     Text("温度曲线按小时对齐估算", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                 }
@@ -798,8 +788,7 @@ private fun TrendScreen(
             }
             items(forecast.allPoints.size) { index ->
                 val hour = forecast.allPoints[index]
-                val absoluteIndex = forecast.allPoints.indexOfFirst { it.timeMillis == hour.timeMillis }
-                val previous = forecast.allPoints.getOrNull(absoluteIndex - 1)?.temperature ?: hour.temperature
+                val previous = forecast.allPoints.getOrNull(index - 1)?.temperature ?: hour.temperature
                 val change = hour.temperature - previous
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 9.dp),
@@ -807,24 +796,15 @@ private fun TrendScreen(
                 ) {
                     Text(
                         dateTimeLabel(hour.timeMillis, forecast.timezone),
-                        color = if (absoluteIndex == 0) Sky else Ink,
+                        color = Ink,
                         fontSize = 14.sp,
                         modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        when (absoluteIndex) {
-                            0 -> "现在"
-                            24 -> "+24小时"
-                            else -> "预报"
-                        },
-                        color = Muted,
-                        fontSize = 12.sp,
                     )
                     Spacer(Modifier.width(18.dp))
                     Text("${hour.temperature}°", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.width(16.dp))
                     Text(
-                        if (absoluteIndex == 0 || change == 0) "—" else "%+d°".format(change),
+                        if (index == 0 || change == 0) "—" else "%+d°".format(change),
                         color = Muted,
                         fontSize = 12.sp,
                         modifier = Modifier.width(38.dp),
@@ -836,12 +816,9 @@ private fun TrendScreen(
     }
 }
 
-/** 目标小时对应的原生天气状态：不插值类别，按最近的原生小时记录取。 */
-private fun conditionAt(home: HomeViewData, hour: HourlyWeather): String {
-    val nearest = home.hourlyConditions.minByOrNull { kotlin.math.abs(it.key - hour.timeMillis) }
-        ?: return home.condition
-    return if (kotlin.math.abs(nearest.key - hour.timeMillis) <= 1_800_000L) nearest.value else home.condition
-}
+/** Temperature and condition come from the same provider sample. */
+private fun conditionAt(home: HomeViewData, hour: HourlyWeather): String =
+    home.hourlyConditions[hour.timeMillis] ?: "未知天气"
 
 private fun Int?.valueOrDash(unit: String = ""): String = this?.let { "$it$unit" } ?: "暂无"
 
@@ -870,7 +847,7 @@ internal fun temperatureIndexAt(x: Float, width: Float, count: Int): Int =
     if (count <= 1 || width <= 0f) 0 else ((x / width).coerceIn(0f, 1f) * (count - 1)).roundToInt()
 
 @Composable
-private fun TemperatureTrendChart(forecast: List<HourlyWeather>, wholeDay: Boolean = false, accent: Color = Sky, timezone: String = java.time.ZoneId.systemDefault().id, startMillis: Long = forecast.firstOrNull()?.timeMillis ?: 0L) {
+private fun TemperatureTrendChart(forecast: List<HourlyWeather>, wholeDay: Boolean = false, accent: Color = Sky, timezone: String = java.time.ZoneId.systemDefault().id) {
     val values = forecast.map { it.temperature }
     val low = values.minOrNull() ?: 0
     val high = values.maxOrNull() ?: 0
@@ -897,7 +874,7 @@ private fun TemperatureTrendChart(forecast: List<HourlyWeather>, wholeDay: Boole
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(if (wholeDay) hourLabel(point.timeMillis, timezone) else if (point.timeMillis == startMillis) "现在 · ${dateTimeLabel(point.timeMillis, timezone)}" else dateTimeLabel(point.timeMillis, timezone),
+                    Text(if (wholeDay) hourLabel(point.timeMillis, timezone) else dateTimeLabel(point.timeMillis, timezone),
                         color = Muted, fontSize = 12.sp)
                     Text("${point.temperature}°C", color = accent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -981,7 +958,7 @@ private fun TemperatureTrendChart(forecast: List<HourlyWeather>, wholeDay: Boole
                     modifier = Modifier.weight(1f).padding(horizontal = 5.dp),
                     content = {
                         ticks.forEach { index ->
-                            Text(if (wholeDay) hourLabel(forecast[index].timeMillis, timezone) else if (forecast[index].timeMillis == startMillis) "现在" else "+${(forecast[index].timeMillis - startMillis) / 3_600_000L}h", color = Muted, fontSize = 10.sp)
+                            Text(hourLabel(forecast[index].timeMillis, timezone), color = Muted, fontSize = 10.sp)
                         }
                     },
                 ) { measurables, constraints ->
@@ -1083,7 +1060,9 @@ private fun DailyWeatherDetailScreen(snapshot: com.example.weather_app.model.Wea
                     val daily = snapshot.daily.firstOrNull { it.date == day.date }
                     Text("日照 ${daily?.sunshineHours?.let { "%.1f小时".format(it) } ?: "暂无"} · 紫外线 ${daily?.uvIndex?.let { "%.1f".format(it) } ?: "暂无"}", color = Muted, fontSize = 12.sp)
                     val zone = snapshot.city.timezone
-                    Text("日出 ${com.example.weather_app.ui.weatherTime(daily?.sunriseMillis, zone)} · 日落 ${com.example.weather_app.ui.weatherTime(daily?.sunsetMillis, zone)}", color = Muted, fontSize = 12.sp)
+                    val sunrise = daily?.sunriseMillis?.let { hourLabel(it, zone) } ?: "暂无"
+                    val sunset = daily?.sunsetMillis?.let { hourLabel(it, zone) } ?: "暂无"
+                    Text("日出 $sunrise · 日落 $sunset", color = Muted, fontSize = 12.sp)
                 }
             }
         }
@@ -1182,7 +1161,7 @@ internal fun CityScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
                 label = { Text("搜索城市") },
-                placeholder = { Text("输入城市名称，例如 长沙") },
+                placeholder = { Text("输入城市或省份，例如 长沙、湖南") },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = Muted) },
                 trailingIcon = if (cityUi.query.isNotBlank()) ({
                     TextButton(onClick = { onQueryChange("") }) { Text("清除", color = Muted) }

@@ -1,0 +1,12 @@
+China province search catalogue
+
+City identifiers and coordinates: GeoNames, https://www.geonames.org/
+GeoNames data is licensed under CC BY 4.0:
+https://creativecommons.org/licenses/by/4.0/
+
+Prefecture names and province groupings were adapted from
+https://github.com/modood/Administrative-divisions-of-China
+under WTFPL v2, http://www.wtfpl.net/txt/copying/
+
+The catalogue selects a GeoNames weather point for each administrative seat.
+Weather forecasts are provided by Open-Meteo.

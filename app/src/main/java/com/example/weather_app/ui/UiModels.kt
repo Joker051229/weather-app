@@ -3,6 +3,7 @@ package com.example.weather_app.ui
 import com.example.weather_app.HourlyWeather
 import com.example.weather_app.data.repo.WeatherLoad
 import com.example.weather_app.forecast.WindScale
+import com.example.weather_app.forecast.nextHourlyForecast
 import com.example.weather_app.model.DaySummary
 import com.example.weather_app.model.Freshness
 import com.example.weather_app.model.WeatherSnapshot
@@ -41,6 +42,7 @@ data class HomeViewData(
     companion object {
         fun from(snapshot: WeatherSnapshot, load: WeatherLoad): HomeViewData {
             val current = snapshot.current
+            val upcoming = snapshot.nextHourlyForecast()
             val days = com.example.weather_app.data.repo.LegacyMapper.daySummaries(
                 daily = snapshot.daily,
                 timezone = snapshot.city.timezone,
@@ -60,8 +62,8 @@ data class HomeViewData(
                 highC = today?.maxC?.roundToInt(),
                 lowC = today?.minC?.roundToInt(),
                 timezone = snapshot.city.timezone,
-                hourly = snapshot.alignedHourly.orEmpty(),
-                hourlyConditions = snapshot.hourly.mapNotNull { detail ->
+                hourly = upcoming.map { HourlyWeather(it.timeMillis, requireNotNull(it.temperatureC).roundToInt()) },
+                hourlyConditions = upcoming.mapNotNull { detail ->
                     detail.conditionCode?.let { code ->
                         detail.timeMillis to com.example.weather_app.forecast.WeatherCodes.of(code).text
                     }
@@ -70,7 +72,7 @@ data class HomeViewData(
                 source = snapshot.source,
                 updatedLabel = formatTime(snapshot.fetchedAt, snapshot.city.timezone),
                 freshness = load.freshness,
-                derivedNote = if (snapshot.derived) "温度曲线按小时对齐估算" else null,
+                derivedNote = null,
                 snapshotId = snapshot.snapshotId,
                 isDay = current?.isDay,
                 localSaveFailed = load.localSaveFailed,

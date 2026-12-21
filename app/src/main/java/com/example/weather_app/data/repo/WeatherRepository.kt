@@ -6,6 +6,10 @@ import com.example.weather_app.core.valueOrNull
 import com.example.weather_app.data.local.LocalStore
 import com.example.weather_app.data.remote.WeatherGateway
 import com.example.weather_app.forecast.HourlyAligner
+import com.example.weather_app.forecast.FORECAST_HOUR_MS
+import com.example.weather_app.forecast.nextHourlyForecast
+import com.example.weather_app.HourlyWeather
+import kotlin.math.roundToInt
 import com.example.weather_app.model.CachedWeather
 import com.example.weather_app.model.CityRef
 import com.example.weather_app.model.Freshness
@@ -83,25 +87,24 @@ class WeatherRepository(
 
     /** API-005：只在快照内部做区间筛选，不重复联网。 */
     fun forecastView(snapshot: WeatherSnapshot, range: HourRange = HourRange.ALL): AppResult<ForecastViewData> {
-        val points = snapshot.alignedHourly
-            ?: return AppResult.Failure(AppError.CoverageMissing, "该快照没有对齐后的 25 点数据")
-
-        val start = points.firstOrNull()?.timeMillis ?: return AppResult.Failure(AppError.CoverageMissing, "缺少起点时间")
-        val end = points.lastOrNull()?.timeMillis ?: start
-
-        val rangePoints = HourlyAligner.pointsOfRange(points, range)
+        val details = snapshot.nextHourlyForecast()
+        if (details.size < 2) return AppResult.Failure(AppError.CoverageMissing, "逐小时预报覆盖不足")
+        val start = maxOf(snapshot.fetchedAt, snapshot.current?.observedAt ?: snapshot.fetchedAt)
+        val points = details.map { HourlyWeather(it.timeMillis, requireNotNull(it.temperatureC).roundToInt()) }
+        val interval = (start + range.fromIndex * FORECAST_HOUR_MS)..(start + range.toIndex * FORECAST_HOUR_MS)
+        val rangePoints = points.filter { it.timeMillis in interval }
         if (rangePoints.isEmpty()) return AppResult.Failure(AppError.InvalidRange, range.name)
 
         return AppResult.Success(
             ForecastViewData(
                 allPoints = points,
                 rangePoints = rangePoints,
-                allDetails = snapshot.hourly,
-                rangeDetails = snapshot.hourly.filter { it.timeMillis in start..end },
+                allDetails = details,
+                rangeDetails = details.filter { it.timeMillis in interval },
                 daily = snapshot.daily,
                 startMillis = start,
                 timezone = snapshot.city.timezone,
-                derived = snapshot.derived,
+                derived = false,
                 range = range,
             ),
         )
@@ -109,7 +112,7 @@ class WeatherRepository(
 
     private suspend fun doLoad(city: CityRef, forceRefresh: Boolean): AppResult<WeatherLoad> {
         val now = clock()
-        val cached = store.readCache(city.id, now).valueOrNull()
+        val cached = store.readCache(city.id, now).valueOrNull()?.takeIf { it.snapshot.city.id == city.id }
 
         if (!forceRefresh && cached != null && cached.freshness == Freshness.FRESH) {
             return AppResult.Success(WeatherLoad(cached.snapshot, Freshness.FRESH, cached.ageMillis, fromCache = true))

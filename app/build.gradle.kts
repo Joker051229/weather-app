@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -13,11 +15,23 @@ android {
         applicationId = "com.example.weather_app"
         minSdk = 30
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.0.2"
         val adviceUrl = providers.gradleProperty("ADVICE_API_URL")
             .orElse("http://127.0.0.1:8787/api/v1/advice").get()
         buildConfigField("String", "ADVICE_API_URL", "\"${adviceUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+        val imageServiceUrl = providers.gradleProperty("IMAGE_SERVICE_URL")
+            .orElse("").get().trim().trimEnd('/')
+        if (imageServiceUrl.isNotEmpty()) {
+            val uri = URI(imageServiceUrl)
+            require(
+                uri.scheme == "https" && !uri.host.isNullOrBlank() &&
+                    uri.rawUserInfo == null && uri.rawPath.isNullOrEmpty() &&
+                    uri.rawQuery == null && uri.rawFragment == null &&
+                    (uri.port == -1 || uri.port in 1..65535)
+            ) { "IMAGE_SERVICE_URL must be a root HTTPS address" }
+        }
+        buildConfigField("String", "IMAGE_SERVICE_URL", "\"$imageServiceUrl\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

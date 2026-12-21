@@ -65,26 +65,54 @@ class WeatherExtrasHttpTest {
         }
     }
 
-    private class TestReply(body: String, status: String = "200 OK") : AutoCloseable {
+    @Test fun citySearchPrefersTheProvincialCapitalOverSameNameTowns() = runBlocking {
+        val cityJson = """{"results":[{"id":1815577,"name":"长沙市","feature_code":"PPLA","admin1":"湖南","country_code":"CN","latitude":28.20,"longitude":112.97,"timezone":"Asia/Shanghai"}]}"""
+        val townJson = """{"results":[{"id":8400146,"name":"长沙","feature_code":"PPLA4","admin1":"重庆市","admin2":"重庆市","country_code":"CN","latitude":31.00,"longitude":108.30,"timezone":"Asia/Shanghai"}]}"""
+        TestReply(townJson, connections = 2, bodyFor = { request ->
+            if (request.contains("%E5%B8%82")) cityJson else townJson
+        }).use { geo ->
+            val places = OpenMeteoGateway(geoUrl = geo.url).searchCityRefs("长沙").getOrThrow()
+            assertEquals(listOf("1815577"), places.map { it.providerCityId })
+            assertEquals(28.20, places.first().latitude, 0.0)
+        }
+        TestReply(townJson, connections = 2).use { geo ->
+            val places = OpenMeteoGateway(geoUrl = geo.url).searchCityRefs("长沙，重庆市").getOrThrow()
+            assertEquals("8400146", places.single().providerCityId)
+            assertTrue(places.single().displayLabel.contains("重庆市 · 乡镇级"))
+        }
+        val romanized = """{"results":[{"id":8400146,"name":"Changsha","feature_code":"PPLA4","admin1":"重庆市","latitude":31.00,"longitude":108.30,"timezone":"Asia/Shanghai"},{"id":1815577,"name":"长沙市","feature_code":"PPLA","admin1":"湖南","latitude":28.20,"longitude":112.97,"timezone":"Asia/Shanghai"}]}"""
+        TestReply(romanized).use { geo ->
+            val places = OpenMeteoGateway(geoUrl = geo.url).searchCityRefs("Changsha").getOrThrow()
+            assertEquals("1815577", places.first().providerCityId)
+            assertTrue(geo.request().contains("count=100"))
+        }
+    }
+
+    private class TestReply(
+        body: String,
+        status: String = "200 OK",
+        connections: Int = 1,
+        bodyFor: (String) -> String = { body },
+    ) : AutoCloseable {
         private val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10_000 }
         private val executor = Executors.newSingleThreadExecutor()
         val url = "http://127.0.0.1:${server.localPort}/fixture"
-        private val request = executor.submit<String> {
-            server.accept().use { socket ->
+        private val requests = executor.submit<List<String>> {
+            List(connections) { server.accept().use { socket ->
                 socket.soTimeout = 10_000
                 val reader = socket.getInputStream().bufferedReader()
                 val first = reader.readLine()
                 while (!reader.readLine().isNullOrEmpty()) Unit
-                val bytes = body.toByteArray()
+                val bytes = bodyFor(first).toByteArray()
                 socket.getOutputStream().apply {
                     write("HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
                     write(bytes)
                     flush()
                 }
                 first
-            }
+            } }
         }
-        fun request(): String = request.get(10, TimeUnit.SECONDS)
+        fun request(): String = requests.get(10, TimeUnit.SECONDS).single()
         override fun close() { server.close(); executor.shutdownNow() }
     }
 }

@@ -1,7 +1,7 @@
 package com.example.weather_app
 
 import android.graphics.Bitmap
-import android.net.Uri
+import android.media.ExifInterface
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.weather_app.core.getOrThrow
 import com.example.weather_app.data.repo.HttpImageRepository
@@ -14,6 +14,34 @@ import java.util.UUID
 
 /** Run against the real local Ktor server with `adb reverse tcp:8080 tcp:8080`. */
 class HttpImageRepositoryTest {
+    @Test fun phonePhotoIsUploadedInItsPreviewOrientation() = runBlocking<Unit> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = java.io.File(context.cacheDir, "image-tests").apply { mkdirs() }
+        val photo = java.io.File(directory, "rotated-phone-photo.jpg")
+        try {
+            val bitmap = Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888)
+            try {
+                photo.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            } finally {
+                bitmap.recycle()
+            }
+            ExifInterface(photo.absolutePath).apply {
+                setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_ROTATE_90.toString())
+                saveAttributes()
+            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.image-tests", photo)
+            val city = CityRef("openmeteo", "android-orientation-test", "测试城市",
+                latitude = 30.0, longitude = 120.0, timezone = "Asia/Shanghai")
+            val writer = HttpImageRepository(context, "http://127.0.0.1:8080", "test-token")
+            val uploaded = writer.uploadImage(city, UploadImage(uri.toString(), "image/jpeg", photo.length()),
+                UUID.randomUUID().toString()).getOrThrow()
+            assertEquals(20, uploaded.width)
+            assertEquals(40, uploaded.height)
+        } finally {
+            photo.delete()
+        }
+    }
+
     @Test fun malformedSuccessPayloadReturnsInvalidPayloadInsteadOfCrashing() = runBlocking<Unit> {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val socket=java.net.ServerSocket(0)

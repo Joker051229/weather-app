@@ -31,6 +31,60 @@ class ImageHttpTest {
             .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(),HttpResponse.BodyHandlers.ofString())
     }
     private fun get(url:String)=client.send(HttpRequest.newBuilder(URI(url)).header("Authorization","Bearer test-token").build(),HttpResponse.BodyHandlers.ofString())
+    @Test fun uploadFailureDoesNotLeaveUnregisteredFiles() {
+        val directory = Files.createTempDirectory("image-save-failure-")
+        val port = ServerSocket(0).use { it.localPort }
+        val server = imageServer(directory, "test-token", "test-signing-secret", port).start(false)
+        try {
+            val base = "http://127.0.0.1:$port"
+            java.sql.DriverManager.getConnection("jdbc:sqlite:${directory.resolve("weather_server.db")}").use { db ->
+                db.createStatement().use {
+                    it.execute("CREATE TRIGGER fail_image_insert BEFORE INSERT ON images BEGIN SELECT RAISE(ABORT, 'test'); END")
+                    assertEquals(500, upload(base).statusCode())
+                    val count = Files.list(directory.resolve("images")).use { files -> files.count() }
+                    assertEquals(0L, count)
+                    it.execute("DROP TRIGGER fail_image_insert")
+                    assertEquals(201, upload(base).statusCode())
+                }
+            }
+        } finally {
+            server.stop(100, 1000)
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun twoAutomaticSessionsShareImagesAndRenewWithoutDuplicatingUploads() {
+        val directory = Files.createTempDirectory("image-guests-")
+        val port = ServerSocket(0).use { it.localPort }
+        val now = java.util.concurrent.atomic.AtomicLong(2_000_000)
+        val server = imageServer(directory, "test-token", "test-signing-secret", port,
+            clock = now::get, allowGuests = true).start(false)
+        try {
+            val base = "http://127.0.0.1:$port"
+            fun session(previous: String? = null): String {
+                val request = HttpRequest.newBuilder(URI("$base/api/v1/guest-sessions"))
+                previous?.let { request.header("Authorization", "Bearer $it") }
+                val result = client.send(request.POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString())
+                assertEquals(201, result.statusCode())
+                return JSONObject(result.body()).getString("token")
+            }
+            val uploader = session()
+            val viewer = session()
+            val original = upload(base, auth = uploader)
+            assertEquals(201, original.statusCode())
+            val id = JSONObject(original.body()).getString("id")
+            val list = client.send(HttpRequest.newBuilder(URI("$base/api/v1/cities/openmeteo%3A1/images"))
+                .header("Authorization", "Bearer $viewer").build(), HttpResponse.BodyHandlers.ofString())
+            assertEquals(id, JSONObject(list.body()).getJSONArray("items").getJSONObject(0).getString("id"))
+            now.addAndGet(86_400_001)
+            assertEquals(401, upload(base, auth = uploader).statusCode())
+            val retried = upload(base, auth = session(uploader))
+            assertEquals(id, JSONObject(retried.body()).getString("id"))
+        } finally {
+            server.stop(100, 1000)
+            directory.toFile().deleteRecursively()
+        }
+    }
     @Test fun anotherAuthorizedSessionCanViewTheSameCityPhoto() {
         val dir=Files.createTempDirectory("image-shared-");val port=ServerSocket(0).use{it.localPort}
         val server=imageServer(dir,"test-token,viewer-token","test-signing-secret",port).start(false)

@@ -3,8 +3,32 @@ package com.example.weather_app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.weather_app.data.repo.WeatherLoad
+import com.example.weather_app.model.Freshness
+import com.example.weather_app.ui.HomeViewData
 
 class HourlyForecastTest {
+    @Test
+    fun displayedHourlyValuesUseMatchingNativeTimesAndConditions() {
+        val start = 1_800_000L
+        val city = com.example.weather_app.model.CityRef("openmeteo", "1815577", "长沙市",
+            latitude = 28.20, longitude = 112.97, timezone = "Asia/Shanghai")
+        val snapshot = com.example.weather_app.model.WeatherSnapshot(
+            snapshotId = "changsha", city = city, fetchedAt = start,
+            currentExpiresAt = start, forecastExpiresAt = start,
+            hourly = listOf(
+                com.example.weather_app.model.HourlyDetail(0, 24.0, "0"),
+                com.example.weather_app.model.HourlyDetail(3_600_000, 9.0, "61"),
+                com.example.weather_app.model.HourlyDetail(3_600_000, 20.0, "0"),
+                com.example.weather_app.model.HourlyDetail(7_200_000, 12.0, "3"),
+            ),
+            alignedHourly = listOf(HourlyWeather(start, 27), HourlyWeather(start + 3_600_000, 21)),
+        )
+        val home = HomeViewData.from(snapshot, WeatherLoad(snapshot, Freshness.FRESH, 0, false))
+        assertEquals(listOf(HourlyWeather(3_600_000, 9), HourlyWeather(7_200_000, 12)), home.hourly)
+        assertEquals(com.example.weather_app.forecast.WeatherCodes.of("61").text, home.hourlyConditions[3_600_000L])
+    }
+
     @Test
     fun chartSelectionFindsNearestHourAndClampsOutsideChart() {
         assertEquals(0, temperatureIndexAt(-10f, 240f, 25))

@@ -32,16 +32,32 @@ fun main() {
     val host=System.getenv("IMAGE_BIND_HOST")?:"127.0.0.1"
     val base=System.getenv("IMAGE_PUBLIC_BASE_URL")?:"http://127.0.0.1:$port"
     val expiry=System.getenv("IMAGE_TOKEN_EXPIRES_AT")?.toLong()?:System.currentTimeMillis()+86_400_000L
-    imageServer(Path.of(System.getenv("IMAGE_DATA_DIR")?:"data"),token,secret,port,host,base,tokenExpiresAt=expiry).start(wait=true)
+    val allowGuests = System.getenv("IMAGE_ALLOW_GUESTS") == "true"
+    imageServer(Path.of(System.getenv("IMAGE_DATA_DIR")?:"data"),token,secret,port,host,base,
+        tokenExpiresAt=expiry, allowGuests=allowGuests).start(wait=true)
 }
 
 /** Standalone server; Android build and toolchain remain unchanged. */
 fun imageServer(directory:Path, token:String, signingSecret:String, port:Int, host:String="127.0.0.1",
     publicBaseUrl:String="http://127.0.0.1:$port", clock:()->Long=System::currentTimeMillis,
-    tokenExpiresAt:Long=clock()+86_400_000L) =
+    tokenExpiresAt:Long=clock()+86_400_000L,
+    allowGuests:Boolean=false) =
     embeddedServer(CIO,host=host,port=port) {
-        val store=ImageStore(directory)
-        val uploadCounts=mutableMapOf<String,Pair<Long,Int>>()
+        val store=ImageStore(directory, maxStorageBytes = if (allowGuests) 2L * 1024 * 1024 * 1024 else null)
+        val guestSessions = if (allowGuests) GuestImageSessions(signingSecret, clock) else null
+        val inviteTokens = token.split(',').filter { it.isNotBlank() }.toSet()
+        val uploadCounts=mutableMapOf<String,Int>()
+        var uploadWindow = -1L
+        suspend fun account(call: ApplicationCall): String? {
+            val supplied = call.bearerToken()
+            val owner = when {
+                supplied == null -> null
+                supplied in inviteTokens && clock() < tokenExpiresAt -> sha256("Bearer $supplied".toByteArray())
+                else -> guestSessions?.subject(supplied)?.let { "guest:$it" }
+            }
+            if (owner == null) call.error(HttpStatusCode.Unauthorized, "UNAUTHORIZED")
+            return owner
+        }
         fun external(resource:JSONObject):JSONObject {
             val id=resource.getString("id");val expiry=clock()+900_000
             fun url(kind:String)="$publicBaseUrl/api/v1/images/$id/content?kind=$kind&expires=$expiry&signature=${signature(signingSecret,"$id:$kind:$expiry")}"
@@ -49,13 +65,23 @@ fun imageServer(directory:Path, token:String, signingSecret:String, port:Int, ho
         }
         monitor.subscribe(ApplicationStopped) { store.close() }
         routing {
+            if (guestSessions != null) {
+                post("/api/v1/guest-sessions") {
+                    call.response.header(HttpHeaders.CacheControl, "no-store")
+                    val session = guestSessions.issue(call.bearerToken())
+                    call.respondText(JSONObject().put("token", session).toString(), ContentType.Application.Json, HttpStatusCode.Created)
+                }
+            }
             post("/api/v1/images") {
-                if(!call.authorized(token,clock()<tokenExpiresAt)) return@post
-                val session=call.request.headers[HttpHeaders.Authorization]!!
+                val owner = account(call) ?: return@post
                 val allowed=synchronized(uploadCounts) {
                     val window=clock()/60_000
-                    val previous=uploadCounts[session]?.takeIf{it.first==window}?.second?:0
-                    if(previous>=10)false else {uploadCounts[session]=window to previous+1;true}
+                    if (window != uploadWindow) {
+                        uploadCounts.clear()
+                        uploadWindow = window
+                    }
+                    val previous=uploadCounts[owner] ?: 0
+                    if(previous>=10)false else {uploadCounts[owner]=previous+1;true}
                 }
                 if(!allowed) {call.response.header(HttpHeaders.RetryAfter,"60");call.error(HttpStatusCode.TooManyRequests,"RATE_LIMITED");return@post}
                 try { withContext(Dispatchers.IO) {
@@ -80,15 +106,15 @@ fun imageServer(directory:Path, token:String, signingSecret:String, port:Int, ho
                     if(bytes!!.size>5*1024*1024) throw ImageProblem(413,"FILE_TOO_LARGE")
                     val key=call.request.headers["Idempotency-Key"]?.takeIf{it.isNotBlank() && it.length<=128}
                         ?: throw ImageProblem(400,"INVALID_IDEMPOTENCY_KEY")
-                    val owner=sha256(call.request.headers[HttpHeaders.Authorization]!!.toByteArray())
                     val resource=store.save(city!!,bytes!!,caption,owner,key)
                     call.respondText(external(resource).toString(),ContentType.Application.Json,HttpStatusCode.Created)
                 } } catch(e:ImageProblem) { call.error(HttpStatusCode.fromValue(e.status),e.code) }
                   catch(e:org.json.JSONException) { call.error(HttpStatusCode.BadRequest,"INVALID_CITY") }
                   catch(e:java.sql.SQLException) { call.error(HttpStatusCode.InternalServerError,"STORAGE_ERROR") }
+                  catch(e:java.io.IOException) { call.error(HttpStatusCode.InternalServerError,"STORAGE_ERROR") }
             }
             get("/api/v1/cities/{cityId}/images") {
-                if(!call.authorized(token,clock()<tokenExpiresAt)) return@get
+                if (account(call) == null) return@get
                 try {
                 val limit=call.request.queryParameters["limit"]?.let { it.toIntOrNull() ?: throw ImageProblem(400,"INVALID_LIMIT") }?:20
                 if(limit !in 1..50) throw ImageProblem(400,"INVALID_LIMIT")
@@ -98,7 +124,7 @@ fun imageServer(directory:Path, token:String, signingSecret:String, port:Int, ho
                 } catch(e:ImageProblem) { call.error(HttpStatusCode.fromValue(e.status),e.code) }
             }
             get("/api/v1/images/{imageId}") {
-                if(!call.authorized(token,clock()<tokenExpiresAt)) return@get
+                if (account(call) == null) return@get
                 try {
                     val resource=withContext(Dispatchers.IO) { store.resource(call.parameters["imageId"]!!) }
                     call.respondText(external(resource).toString(),ContentType.Application.Json)
@@ -133,22 +159,17 @@ private fun validateCity(city:JSONObject) {
     } catch(e:Exception) { throw ImageProblem(400,"INVALID_CITY") }
 }
 private fun sha256(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
-private fun signature(secret:String,text:String):String = Mac.getInstance("HmacSHA256").run {
+internal fun signature(secret:String,text:String):String = Mac.getInstance("HmacSHA256").run {
     init(SecretKeySpec(secret.toByteArray(),"HmacSHA256"));doFinal(text.toByteArray()).joinToString(""){"%02x".format(it)}
 }
 private suspend fun ApplicationCall.error(status:HttpStatusCode,code:String) = respondText(
     JSONObject().put("error",JSONObject().put("code",code).put("message",code)
         .put("requestId",UUID.randomUUID().toString()).put("retryable",status.value>=500)).toString(),ContentType.Application.Json,status)
-private suspend fun ApplicationCall.authorized(tokens:String,active:Boolean):Boolean {
-    val supplied=request.headers[HttpHeaders.Authorization]?.takeIf{it.startsWith("Bearer ")}?.removePrefix("Bearer ")
-    if(!active || supplied==null || supplied !in tokens.split(',').filter{it.isNotBlank()}) {
-        error(HttpStatusCode.Unauthorized,"UNAUTHORIZED"); return false
-    }
-    return true
-}
+private fun ApplicationCall.bearerToken(): String? =
+    request.headers[HttpHeaders.Authorization]?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")
 
 /** SQLite metadata and files have independent configurable persistence paths. */
-private class ImageStore(private val directory:Path):AutoCloseable {
+private class ImageStore(private val directory:Path, private val maxStorageBytes: Long?):AutoCloseable {
     private val db=run {
         Files.createDirectories(directory.resolve("images"))
         DriverManager.getConnection("jdbc:sqlite:${directory.resolve("weather_server.db").toAbsolutePath()}")
@@ -168,6 +189,9 @@ private class ImageStore(private val directory:Path):AutoCloseable {
                 return resource(r.getString(1))
             } }
         }
+        if (maxStorageBytes != null && Files.getFileStore(directory).usableSpace < 512L * 1024 * 1024) {
+            throw ImageProblem(507, "STORAGE_FULL")
+        }
         val id=UUID.randomUUID().toString()
         try { ImageIO.createImageInputStream(ByteArrayInputStream(bytes)).use { input ->
             val readers=ImageIO.getImageReaders(input)
@@ -183,17 +207,40 @@ private class ImageStore(private val directory:Path):AutoCloseable {
         val image=try { ImageIO.read(ByteArrayInputStream(bytes)) } catch(e:java.io.IOException) { null }
             ?: throw ImageProblem(422,"INVALID_IMAGE")
         val file=directory.resolve("images/$id.png")
-        ImageIO.write(image,"png",file.toFile())
         val thumb=directory.resolve("images/$id-thumb.png")
-        val scale=minOf(1.0,320.0/maxOf(image.width,image.height))
-        val thumbnail=java.awt.image.BufferedImage(maxOf(1,(image.width*scale).toInt()),maxOf(1,(image.height*scale).toInt()),java.awt.image.BufferedImage.TYPE_INT_RGB)
-        thumbnail.createGraphics().let { g -> try { g.drawImage(image,0,0,thumbnail.width,thumbnail.height,null) } finally { g.dispose() } }
-        ImageIO.write(thumbnail,"png",thumb.toFile())
-        val created=System.currentTimeMillis()
-        db.prepareStatement("INSERT INTO images VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").use { s ->
-            listOf(id,city.getString("id"),city.toString(),file.fileName.toString(),"image/png",Files.size(file),
-                image.width,image.height,caption,created,owner,key,hash,thumb.fileName.toString()).forEachIndexed { i,v -> s.setObject(i+1,v) }
-            s.executeUpdate()
+        var registered = false
+        try {
+            if (!ImageIO.write(image, "png", file.toFile())) throw java.io.IOException("PNG encoder unavailable")
+            val scale = minOf(1.0, 320.0 / maxOf(image.width, image.height))
+            val thumbnail = java.awt.image.BufferedImage(
+                maxOf(1, (image.width * scale).toInt()),
+                maxOf(1, (image.height * scale).toInt()),
+                java.awt.image.BufferedImage.TYPE_INT_RGB,
+            )
+            thumbnail.createGraphics().let { graphics ->
+                try { graphics.drawImage(image, 0, 0, thumbnail.width, thumbnail.height, null) }
+                finally { graphics.dispose() }
+            }
+            if (!ImageIO.write(thumbnail, "png", thumb.toFile())) throw java.io.IOException("PNG encoder unavailable")
+            if (maxStorageBytes != null) {
+                val bytesOnDisk = Files.list(directory.resolve("images")).use { files ->
+                    files.filter { Files.isRegularFile(it) }.mapToLong { Files.size(it) }.sum()
+                }
+                if (bytesOnDisk > maxStorageBytes) throw ImageProblem(507, "STORAGE_FULL")
+            }
+            val created = System.currentTimeMillis()
+            db.prepareStatement("INSERT INTO images VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").use { statement ->
+                listOf(id, city.getString("id"), city.toString(), file.fileName.toString(), "image/png", Files.size(file),
+                    image.width, image.height, caption, created, owner, key, hash, thumb.fileName.toString())
+                    .forEachIndexed { i, value -> statement.setObject(i + 1, value) }
+                statement.executeUpdate()
+                registered = true
+            }
+        } finally {
+            if (!registered) {
+                runCatching { Files.deleteIfExists(file) }
+                runCatching { Files.deleteIfExists(thumb) }
+            }
         }
         return resource(id)
     }
