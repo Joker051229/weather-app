@@ -1,0 +1,19 @@
+<view class="page">
+  <view class="hero {{isNight ? 'night' : ''}}">
+    <view class="row between city-line"><text>{{city.name}} · {{city.adminArea}}</text><text class="manage" bindtap="openCity">城市管理</text></view>
+    <view class="weather-art">{{weatherIcon}}</view>
+    <view class="temperature">{{current.temperature_2m || '--'}}<text>°</text></view>
+    <view class="condition">{{condition}} · 体感 {{current.apparent_temperature || '--'}}°</view>
+    <view class="updated">{{freshLabel}}</view>
+  </view>
+  <view class="metrics card">
+    <view><text class="metric-value">{{current.relative_humidity_2m || '--'}}%</text><text class="metric-label">湿度</text></view>
+    <view><text class="metric-value">{{current.wind_speed_10m || '--'}} m/s</text><text class="metric-label">风速</text></view>
+    <view><text class="metric-value">{{current.surface_pressure || '--'}}</text><text class="metric-label">气压 hPa</text></view>
+  </view>
+  <view class="card section-head row between"><view><text class="section-title">逐小时</text><text class="muted block">从现在到 24 小时后的温度变化</text></view><text class="arrow" bindtap="openTrend">›</text></view>
+  <scroll-view class="hour-scroll" scroll-x="true"><view class="hour-list"><view class="hour-item" wx:for="{{hours}}" wx:key="time"><text class="muted">{{item.label}}</text><text class="hour-icon">{{item.icon}}</text><text class="hour-temp">{{item.temperature}}°</text></view></view></scroll-view>
+  <view class="card"><view class="section-title">未来{{days.length}}天</view><view class="day-row" wx:for="{{days}}" wx:key="dateKey" bindtap="openTrend" data-date="{{item.dateKey}}"><view><text class="day-label">{{item.label}}</text><text class="muted block">{{item.date}}</text></view><text>{{item.condition}}</text><text>{{item.min}}° / {{item.max}}°</text><text class="arrow">›</text></view></view>
+  <view class="card advice-card"><view class="row between"><text class="section-title">智能生活建议</text><text class="muted">{{adviceSource}}</text></view><text wx:if="{{adviceLoading}}" class="muted block">正在结合天气生成建议…</text><view wx:else><view class="advice-group" wx:for="{{adviceGroups}}" wx:for-item="group" wx:key="key"><view class="advice-group-head row between"><text class="advice-group-title">{{group.label}}</text><text class="muted">{{group.source}}</text></view><text class="advice-line" wx:for="{{group.lines}}" wx:for-item="advice" wx:key="label"><text class="advice-label">{{advice.label}}</text>{{advice.text}}</text></view></view></view>
+  <button class="button ghost refresh" bindtap="refresh">刷新天气</button>
+</view>
