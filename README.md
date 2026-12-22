@@ -84,3 +84,7 @@ app/src/main/java/com/example/weather_app/
 ## 本地界面整合
 
 保留每日预报按钮、每日温度曲线、曲线点按与拖动读数、天气配色及生活建议卡片。页面使用真实快照；每日接口未提供的指标显示暂无，不生成演示值。生活建议通过 AppGraph.adviceRepository 调用本机 DeepSeek 代理；配置密钥后生成 AI 建议，失败时明确标注本地规则。
+
+## 首页生活建议展示
+
+Android App 与微信小程序均在天气首页直接展示日常、通勤、户外三组建议，每组包含穿衣、出行、户外和温差四项；无须点击场景切换按钮。Android 界面位于 `ui/advice/LifeAdviceCard.kt`，三个场景的请求由 `LifeAdviceState.kt` 统一加载。天气更新或切换城市时重新加载，模型接口不可用时各组使用规则建议。

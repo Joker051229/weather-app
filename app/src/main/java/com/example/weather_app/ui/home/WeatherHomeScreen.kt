@@ -35,7 +35,7 @@ import com.example.weather_app.ui.common.conditionAt
 import com.example.weather_app.ui.common.daySectionTitle
 import com.example.weather_app.ui.forecast.HourlyForecast
 import com.example.weather_app.ui.forecast.DailyForecast
-import com.example.weather_app.ui.advice.TravelAdviceTip
+import com.example.weather_app.ui.advice.LifeAdviceGroup
 import com.example.weather_app.ui.advice.TravelAdviceCard
 
 /**
@@ -44,10 +44,8 @@ import com.example.weather_app.ui.advice.TravelAdviceCard
  */
 @Composable
 internal fun HomeScreen(
-    advice: com.example.weather_app.model.AdviceBundle?,
+    advice: List<LifeAdviceGroup>?,
     adviceLoading: Boolean,
-    adviceScene: com.example.weather_app.model.AdviceScene,
-    onAdviceScene: (com.example.weather_app.model.AdviceScene) -> Unit,
     onAdviceRetry: () -> Unit,
     onOpenDay: (DaySummary) -> Unit,
     weatherUi: WeatherUiState,
@@ -65,8 +63,6 @@ internal fun HomeScreen(
             home = home,
             advice = advice,
             adviceLoading = adviceLoading,
-            adviceScene = adviceScene,
-            onAdviceScene = onAdviceScene,
             onAdviceRetry = onAdviceRetry,
             onOpenDay = onOpenDay,
             refreshing = weatherUi.refreshing,
@@ -136,10 +132,8 @@ internal fun HomeScreen(
 @Composable
 private fun WeatherScreen(
     home: HomeViewData,
-    advice: com.example.weather_app.model.AdviceBundle?,
+    advice: List<LifeAdviceGroup>?,
     adviceLoading: Boolean,
-    adviceScene: com.example.weather_app.model.AdviceScene,
-    onAdviceScene: (com.example.weather_app.model.AdviceScene) -> Unit,
     onAdviceRetry: () -> Unit,
     onOpenDay: (DaySummary) -> Unit,
     refreshing: Boolean,
@@ -192,10 +186,7 @@ private fun WeatherScreen(
                 } else {
                     DailyForecast(home, onOpenDay)
                 }
-                TravelAdviceCard(advice?.let { listOf(
-                    TravelAdviceTip("穿衣", it.clothing.text), TravelAdviceTip("出行", it.travel.text),
-                    TravelAdviceTip("户外", it.outdoor.text), TravelAdviceTip("温差", it.temperatureChange.text),
-                ) }, adviceLoading, adviceScene, onAdviceScene, onAdviceRetry)
+                TravelAdviceCard(advice, adviceLoading, onAdviceRetry)
                 SourceFooter(staleMessage, hint)
                 Spacer(Modifier.height(18.dp))
             }

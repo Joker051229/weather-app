@@ -63,7 +63,7 @@ internal fun WeatherApp() {
         selectedDay = null
     }
 
-    // 天气快照更新或切换建议场景时，由独立的生活建议模块重新请求。
+    // 天气快照更新时，由生活建议模块请求三个场景的建议，并在首页一起展示。
     val lifeAdvice = rememberLifeAdvice(state.snapshot, graph.adviceRepository)
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -151,8 +151,6 @@ internal fun WeatherApp() {
                     hasCities = state.cityUi.cities.isNotEmpty(),
                     advice = lifeAdvice.advice,
                     adviceLoading = lifeAdvice.loading,
-                    adviceScene = lifeAdvice.scene,
-                    onAdviceScene = { lifeAdvice.scene = it },
                     onAdviceRetry = { lifeAdvice.retry() },
                     onOpenDay = { selectedDay = it },
                     onRefresh = state::refresh,
