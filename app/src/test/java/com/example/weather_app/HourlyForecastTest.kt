@@ -1,5 +1,8 @@
 package com.example.weather_app
 
+import com.example.weather_app.ui.forecast.temperatureIndexAt
+import com.example.weather_app.ui.forecast.dailyHourlyForecast
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

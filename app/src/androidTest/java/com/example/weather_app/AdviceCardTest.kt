@@ -1,5 +1,8 @@
 package com.example.weather_app
 
+import com.example.weather_app.ui.advice.TravelAdviceCard
+import com.example.weather_app.ui.advice.TravelAdviceTip
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule

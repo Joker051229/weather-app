@@ -38,6 +38,7 @@ internal const val MAX_WIND_MPS = 8.0
 internal fun UserPreferences.validTravelRange() =
     comfortableMinC in -20.0..45.0 && comfortableMaxC in -20.0..45.0 && comfortableMinC < comfortableMaxC
 
+/** 出行窗口规则：筛选温度舒适、降水概率低、风速小的小时，再合并连续时段。 */
 class TravelWindowRules : TravelWindowEvaluator {
     override val ruleVersion: String = "travel-window-v1"
 
@@ -47,6 +48,7 @@ class TravelWindowRules : TravelWindowEvaluator {
         nowMillis: Long,
     ): AppResult<List<TravelWindow>> {
         if (!preferences.validTravelRange()) return AppResult.Failure(AppError.InvalidInput, "舒适温度范围无效")
+        // 第一步：只保留未来范围内、时间唯一且三个指标全部满足的原始小时。
         val suitable = hours.filter { it.timeMillis in nowMillis..(nowMillis + 23 * HOUR) }
             .groupBy { it.timeMillis }.values.mapNotNull { it.singleOrNull() }
             .filter { hour ->
@@ -61,6 +63,7 @@ class TravelWindowRules : TravelWindowEvaluator {
             val from = start ?: return
             if (end - from >= 2 * HOUR) windows += TravelWindow(from, end, "温度舒适，降雨概率和风速较低", "")
         }
+        // 第二步：连续时刻合并为窗口，只输出至少两小时的时段，最多推荐三段。
         for (hour in suitable) {
             if (start == null || hour.timeMillis != end) {
                 finish()

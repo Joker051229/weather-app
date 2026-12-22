@@ -24,7 +24,7 @@ import javax.imageio.ImageIO
 import java.io.ByteArrayInputStream
 import java.nio.file.Path
 
-/** Run locally now; later deploy the same distribution with server environment variables. */
+/** 图片服务器入口：从环境变量读取服务参数和存储目录，随后启动 Ktor。 */
 fun main() {
     val token=System.getenv("IMAGE_TOKENS")?.takeIf{it.isNotBlank()}?:error("Set IMAGE_TOKENS")
     val secret=System.getenv("IMAGE_SIGNING_SECRET")?.takeIf{it.length>=32}?:error("Set IMAGE_SIGNING_SECRET (at least 32 characters)")
@@ -37,7 +37,7 @@ fun main() {
         tokenExpiresAt=expiry, allowGuests=allowGuests).start(wait=true)
 }
 
-/** Standalone server; Android build and toolchain remain unchanged. */
+/** 实景图片服务：提供访客会话、图片上传、同城分页、图片详情和内容读取接口。 */
 fun imageServer(directory:Path, token:String, signingSecret:String, port:Int, host:String="127.0.0.1",
     publicBaseUrl:String="http://127.0.0.1:$port", clock:()->Long=System::currentTimeMillis,
     tokenExpiresAt:Long=clock()+86_400_000L,
@@ -72,6 +72,7 @@ fun imageServer(directory:Path, token:String, signingSecret:String, port:Int, ho
                     call.respondText(JSONObject().put("token", session).toString(), ContentType.Application.Json, HttpStatusCode.Created)
                 }
             }
+            // 上传接口：验证身份与频率，解析 multipart，校验图片后保存文件及元数据。
             post("/api/v1/images") {
                 val owner = account(call) ?: return@post
                 val allowed=synchronized(uploadCounts) {
@@ -113,6 +114,7 @@ fun imageServer(directory:Path, token:String, signingSecret:String, port:Int, ho
                   catch(e:java.sql.SQLException) { call.error(HttpStatusCode.InternalServerError,"STORAGE_ERROR") }
                   catch(e:java.io.IOException) { call.error(HttpStatusCode.InternalServerError,"STORAGE_ERROR") }
             }
+            // 城市列表接口：按 cityId 和游标分页返回图片，并补全可访问的图片地址。
             get("/api/v1/cities/{cityId}/images") {
                 if (account(call) == null) return@get
                 try {
@@ -168,7 +170,7 @@ private suspend fun ApplicationCall.error(status:HttpStatusCode,code:String) = r
 private fun ApplicationCall.bearerToken(): String? =
     request.headers[HttpHeaders.Authorization]?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")
 
-/** SQLite metadata and files have independent configurable persistence paths. */
+/** 服务端存储：SQLite 保存图片元数据，images 目录保存原图与缩略图文件。 */
 private class ImageStore(private val directory:Path, private val maxStorageBytes: Long?):AutoCloseable {
     private val db=run {
         Files.createDirectories(directory.resolve("images"))

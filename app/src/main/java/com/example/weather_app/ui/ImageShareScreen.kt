@@ -49,7 +49,10 @@ private val ShareBlue = Color(0xFF527DEB)
 private val SharePale = Color(0xFFEAF1FF)
 private val ShareBorder = Color(0xFFE1E9F5)
 
-/** City-scoped photo sharing; selecting a file never uploads it without the explicit upload action. */
+/**
+ * 实景分享页面：按当前城市加载图片，支持选图预览、确认上传、分页查看与图片详情。
+ * 上传/查询通过 ImageRepository；选图仅准备本地预览，用户点击上传后才发送文件。
+ */
 @Composable
 fun ImageShareScreen(graph: AppGraph, city: CityRef?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -68,6 +71,7 @@ fun ImageShareScreen(graph: AppGraph, city: CityRef?, modifier: Modifier = Modif
     var previewLoading by remember(uploadKey, pending?.uri) { mutableStateOf(pending != null) }
     var detail by remember { mutableStateOf<ImageResource?>(null) }
 
+    // 选图后在 IO 线程解码缩略预览，限制尺寸以减少内存占用。
     LaunchedEffect(uploadKey, pending?.uri) {
         val uri = pending?.uri ?: return@LaunchedEffect
         preview = withContext(Dispatchers.IO) {
@@ -91,6 +95,7 @@ fun ImageShareScreen(graph: AppGraph, city: CityRef?, modifier: Modifier = Modif
         previewLoading = false
     }
 
+    // 无游标时刷新首屏；有游标时追加下一页，并按图片 id 去重。
     suspend fun load(next: String? = null) {
         if (city == null) return
         busy = true
@@ -108,6 +113,7 @@ fun ImageShareScreen(graph: AppGraph, city: CityRef?, modifier: Modifier = Modif
         }
     }
 
+    // 系统相册返回内容 URI，保存为 UploadImage；真正上传由下方确认按钮触发。
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             pending = UploadImage(uri.toString(), context.contentResolver.getType(uri) ?: "image/*", 0)

@@ -36,6 +36,7 @@ class OpenMeteoGateway(
     private val geoUrl: String = GEO_URL,
 ) : CitySearchGateway, WeatherGateway {
 
+    // 城市查询入口：先查本地省市目录，再按需要请求网络检索并去重排序。
     override suspend fun searchCityRefs(keyword: String, count: Int): AppResult<List<CityRef>> = coroutineScope {
         val trimmed = keyword.trim().replace('，', ',')
         if (trimmed.isEmpty()) return@coroutineScope AppResult.Success(emptyList())
@@ -75,6 +76,7 @@ class OpenMeteoGateway(
             .map { it.ref })
     }
 
+    // 天气查询入口：经纬度确定地点，current/hourly/daily 决定返回实时、逐小时和每日字段。
     override suspend fun fetch(city: CityRef, days: Int, horizonHours: Int): AppResult<WeatherFetch> = coroutineScope {
         if (!city.isValid()) return@coroutineScope AppResult.Failure(AppError.InvalidCity, city.id)
 
@@ -183,6 +185,7 @@ class OpenMeteoGateway(
         )
     }
 
+    // 接口的 time、temperature_2m 等是平行数组：使用同一下标组合为一条 HourlyDetail。
     private fun parseHourly(obj: JSONObject?): List<HourlyDetail> {
         if (obj == null) return emptyList()
         val times = obj.optJSONArray("time") ?: return emptyList()
@@ -214,6 +217,7 @@ class OpenMeteoGateway(
         }
     }
 
+    // 把每日最高/最低温、日照和紫外线等字段组装为 DailyForecast，供列表与详情共用。
     private fun parseDaily(obj: JSONObject?, zone: String): List<DailyForecast> {
         if (obj == null) return emptyList()
         val times = obj.optJSONArray("time") ?: return emptyList()

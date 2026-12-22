@@ -42,9 +42,9 @@ APK：`app/build/outputs/apk/debug/app-debug.apk`。需要 `android.permission.I
 
 ```
 app/src/main/java/com/example/weather_app/
-├── MainActivity.kt           # Compose 页面（首页 / 城市 / 趋势）
+├── MainActivity.kt           # Android 启动入口，业务页面已按功能拆分
 ├── core/                     # AppResult、AppError
-├── model/                    # CityRef、WeatherSnapshot、日预报、队友模块模型
+├── model/                    # 天气、趋势、图片、生活建议、本地数据等独立模型
 ├── legacy/                   # 旧契约（CityWeather/HourlyWeather/WeatherScreenData/WeatherDataSource）
 ├── forecast/                 # 25 点对齐、WMO 天气码、蒲福风级
 ├── data/remote/              # HttpJsonClient、OpenMeteoGateway
@@ -52,8 +52,19 @@ app/src/main/java/com/example/weather_app/
 ├── data/repo/                # CityRepository、WeatherRepository、LegacyMapper
 │                             # HttpImageRepository、图片连接配置、AdviceRepository
 ├── domain/                   # TravelWindowEvaluator（创新项接缝）
-└── ui/                       # AppGraph（装配点）、WeatherAppState（页面状态机）、UiModels
+└── ui/
+    ├── WeatherApp.kt         # 页面导航与功能装配
+    ├── home/                 # 天气首页、实时天气卡片、天气插画
+    ├── city/                 # 城市查询、添加、切换、删除
+    ├── forecast/             # 逐小时、多日预报、每日详情、交互温度曲线
+    ├── advice/               # 智能生活建议状态与卡片
+    ├── common/               # 共享天气图标、颜色、时区格式化
+    ├── ImageShareScreen.kt   # 实景分享
+    ├── LocalDataScreen.kt    # 本地缓存与查询记录
+    └── AppGraph.kt           # Repository 装配；WeatherAppState 管理城市与天气状态
 ```
+
+按功能查找源码、核心函数入口和答辩讲解顺序见 [功能代码导航与答辩说明](docs/功能代码导航与答辩说明.md)。各功能入口与关键步骤已补充中文注释。
 
 模块分工与对接方式见 [`docs/integration/team-contracts.md`](docs/integration/team-contracts.md)，
 分层与关键规则见 [`docs/architecture/architecture.md`](docs/architecture/architecture.md)。

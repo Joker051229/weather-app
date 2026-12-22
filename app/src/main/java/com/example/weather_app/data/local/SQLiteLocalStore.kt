@@ -19,7 +19,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.Closeable
 
-/** SQLite-backed implementation of the team's LocalStore contract. */
+/**
+ * SQLite 持久化实现：保存关注城市、当前城市设置、天气 JSON 缓存与查询历史。
+ * UI → Repository → LocalStore → SQLite；数据库访问在 Dispatchers.IO 中完成。
+ * 数据保存于设备私有 weather_app.db，关闭或重启应用后仍可恢复。
+ */
 class SQLiteLocalStore(context: Context, name: String = "weather_app.db") :
     LocalStore, Closeable {
     private val lock = Mutex()
@@ -28,6 +32,7 @@ class SQLiteLocalStore(context: Context, name: String = "weather_app.db") :
     override fun observeCurrentCityId() = changes.map { readCurrentCityId().getOrThrow() }
     private val helper = object : SQLiteOpenHelper(context.applicationContext, name, null, 1) {
         override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true) }
+        // 首次打开数据库时建表：cities、user_settings、weather_cache、query_history。
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("""CREATE TABLE cities(city_id TEXT PRIMARY KEY, provider TEXT NOT NULL,
                 provider_city_id TEXT NOT NULL, name TEXT NOT NULL, admin_area TEXT, country_code TEXT,
@@ -65,6 +70,7 @@ class SQLiteLocalStore(context: Context, name: String = "weather_app.db") :
         catch (e: android.database.SQLException) { AppResult.Failure(AppError.Storage, "数据库读写失败") }
         catch (e: org.json.JSONException) { AppResult.Failure(AppError.InvalidPayload, "缓存数据不合法，请重新获取天气") }
     }
+    // 一组写操作放在事务中；成功后更新 changes，通知订阅城市列表的界面重新读取。
     private suspend fun write(block: (SQLiteDatabase) -> Unit): AppResult<Unit> = access { db ->
         db.beginTransaction()
         try { block(db); db.setTransactionSuccessful() } finally { db.endTransaction() }
@@ -108,6 +114,7 @@ class SQLiteLocalStore(context: Context, name: String = "weather_app.db") :
             if (it.moveToFirst()) it.getString(0) else null
         }
     }
+    // 将整份快照编码为 JSON 保存；按需同时记录本次查询，供离线查看和历史页面使用。
     override suspend fun saveSnapshot(snapshot:WeatherSnapshot, recordHistory:Boolean):AppResult<Unit> = write { db ->
         val payload=WeatherJson.encode(snapshot)
         val hourly=payload.remove("hourly").toString()
@@ -130,6 +137,7 @@ class SQLiteLocalStore(context: Context, name: String = "weather_app.db") :
         pruneHistory(db)
         }
     }
+    // 读取缓存时检查归属城市和有效期；过旧数据不再作为当前天气返回。
     override suspend fun readCache(cityId:String,nowMillis:Long):AppResult<CachedWeather?> = access { db ->
         val parts=mutableMapOf<String,String>()
         db.rawQuery("SELECT data_kind,payload_json FROM weather_cache WHERE city_id=?",arrayOf(cityId)).use { c ->

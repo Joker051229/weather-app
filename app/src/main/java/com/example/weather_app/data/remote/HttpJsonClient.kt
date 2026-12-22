@@ -24,6 +24,7 @@ class HttpJsonClient(
     private val readTimeoutMs: Int = 15_000,
 ) {
 
+    /** 将查询参数拼接成 URL → GET 请求 → 检查 HTTP 状态码 → 解析 JSONObject。 */
     suspend fun getJson(
         baseUrl: String,
         query: Map<String, String?>,

@@ -26,7 +26,10 @@ private val LocalBlue = Color(0xFF527DEB)
 private val LocalPale = Color(0xFFEAF1FF)
 private val LocalBorder = Color(0xFFE1E9F5)
 
-/** Local database controls go through LocalStore, never SQL in Compose. */
+/**
+ * 本地数据页面：展示查询历史、重新查询入口，以及缓存/历史清理操作。
+ * 所有读写通过 LocalStore，Compose 不直接执行 SQL；实际实现为 SQLiteLocalStore。
+ */
 @Composable
 fun LocalDataScreen(graph: AppGraph, onRecall: (CityRef) -> Unit, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
@@ -34,6 +37,7 @@ fun LocalDataScreen(graph: AppGraph, onRecall: (CityRef) -> Unit, modifier: Modi
     var message by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<ClearScope?>(null) }
 
+    // 读取数据库中的查询记录，赋值给 Compose 状态后，列表自动更新。
     suspend fun refresh() {
         when (val result = graph.localStore.readHistory()) {
             is AppResult.Success -> history = result.value
@@ -151,6 +155,7 @@ fun LocalDataScreen(graph: AppGraph, onRecall: (CityRef) -> Unit, modifier: Modi
         }
     }
 
+    // 先确认要清理的范围，再调用数据库；缓存与历史分开清理，保留已关注城市。
     confirm?.let { selected ->
         AlertDialog(
             onDismissRequest = { confirm = null },

@@ -116,6 +116,7 @@ class WeatherAppState(
         loadWeather(city, force = false)
     }
 
+    /** 搜索防抖与过期结果处理：用户连续输入时取消上次查询，只显示最新关键词的候选项。 */
     fun search(keyword: String) {
         cityUi = cityUi.copy(
             query = keyword,
@@ -266,6 +267,7 @@ class WeatherAppState(
         return graph.weatherRepository.forecastView(current, range)
     }
 
+    /** 天气加载入口：记录请求版本，Repository 返回后只接受当前城市的最新结果。 */
     private fun loadWeather(city: CityRef, force: Boolean) {
         val now = System.currentTimeMillis()
         if (!force && snapshot?.city?.id == city.id && city.id == lastLoadCityId && now - lastLoadAt < LOAD_GUARD_MS) return

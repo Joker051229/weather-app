@@ -24,12 +24,14 @@ class BackendAdviceRepository(
     private val mutex = Mutex()
     private val cache = linkedMapOf<AdviceInput, AdviceBundle>()
 
+    // 先查同一组天气与场景的缓存；成功的 AI 结果保留 30 分钟，避免重复请求。
     override suspend fun getAdvice(input: AdviceInput): AppResult<AdviceBundle> = mutex.withLock {
         cache.entries.removeAll { clock() - it.value.generatedAt !in 0 until CACHE_MS }
         cache[input]?.let { return@withLock AppResult.Success(it) }
         try {
             val bundle = request(input)
             coroutineContext.ensureActive()
+            // 校验快照标识、生成时间和四类文本，防止接收过期或不完整的建议。
             require(bundle.snapshotId == input.snapshotId && bundle.source == AdviceSource.AI)
             require(clock() - bundle.generatedAt in -60_000L until CACHE_MS)
             require(listOf(bundle.clothing, bundle.travel, bundle.outdoor, bundle.temperatureChange)
@@ -52,6 +54,7 @@ class BackendAdviceRepository(
     companion object { private const val CACHE_MS = 30 * 60 * 1000L }
 }
 
+/** 客户端请求自建后端，而非直接调用 DeepSeek；网络读写放在 IO 协程中，避免阻塞界面。 */
 private suspend fun requestAdvice(endpoint: String, input: AdviceInput): AdviceBundle = withContext(Dispatchers.IO) {
     val url = URL(endpoint)
     require(url.protocol == "https" || (url.protocol == "http" && url.host in setOf("127.0.0.1", "localhost", "10.0.2.2")))
@@ -64,6 +67,7 @@ private suspend fun requestAdvice(endpoint: String, input: AdviceInput): AdviceB
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
         connection.setRequestProperty("Accept", "application/json")
+        // 第一步：把天气事实编码为 JSON；未知数据使用 JSON null，不用 0 冒充。
         val weather = JSONObject().apply {
             val w = input.weather
             put("temperatureC", w.temperatureC ?: JSONObject.NULL)
@@ -80,6 +84,7 @@ private suspend fun requestAdvice(endpoint: String, input: AdviceInput): AdviceB
         val payload = JSONObject().put("cityId", input.cityId).put("snapshotId", input.snapshotId)
             .put("source", input.source).put("observedAt", input.observedAt)
             .put("scene", input.scene.name).put("weather", weather).toString()
+        // 第二步：POST 到 /api/v1/advice，等待服务器返回 JSON。
         connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
         coroutineContext.ensureActive()
         check(connection.responseCode == 200)
@@ -94,6 +99,7 @@ private suspend fun requestAdvice(endpoint: String, input: AdviceInput): AdviceB
             }
             JSONObject(bytes.toString("UTF-8"))
         }
+        // 第三步：将四类建议解析为 AdviceBundle，界面再按分类展示文本。
         fun item(key: String) = AdviceItem(body.getJSONObject(key).getString("text").trim())
         AdviceBundle(
             snapshotId = body.getString("snapshotId"), generatedAt = body.getLong("generatedAt"),

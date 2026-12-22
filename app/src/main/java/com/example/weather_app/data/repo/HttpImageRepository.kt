@@ -20,6 +20,10 @@ import java.nio.ByteBuffer
 import java.util.UUID
 
 /** Client for API-017—019; content URIs stay on the device, only sanitized bytes are uploaded. */
+/**
+ * 实景分享网络实现：把手机选取的图片以 multipart 上传，并解析同城列表/详情。
+ * 服务地址和令牌由外部配置；页面通过 ImageRepository 接口调用这里。
+ */
 class HttpImageRepository(context:Context,baseUrl:String,internal val token:String?):ImageRepository {
     private val context=context.applicationContext
     private val base=baseUrl.trimEnd('/')
@@ -29,6 +33,7 @@ class HttpImageRepository(context:Context,baseUrl:String,internal val token:Stri
         require(uri.scheme=="https" || (uri.scheme=="http" && uri.host in setOf("127.0.0.1","localhost","10.0.2.2")))
         require(token == null || (token.isNotBlank() && !token.contains('\r') && !token.contains('\n')))
     }
+    // 读取并校验选图，组装城市信息和图片内容；幂等键用于识别同一次上传重试。
     override suspend fun uploadImage(city:CityRef,image:UploadImage,idempotencyKey:String):AppResult<ImageResource> = withContext(Dispatchers.IO) {
         if(!city.isValid() || idempotencyKey.isBlank())return@withContext AppResult.Failure(AppError.InvalidInput)
         try {
@@ -68,6 +73,7 @@ class HttpImageRepository(context:Context,baseUrl:String,internal val token:Stri
           catch(e:SecurityException) { AppResult.Failure(AppError.InvalidInput,"图片访问权限已失效，请重新选择") }
           catch(e:IOException) { AppResult.Failure(AppError.Network,"读取或上传图片失败") }
     }
+    // 同城图片查询：cursor 为空读取第一页，下一页使用服务器返回的 nextCursor。
     override suspend fun listImages(cityId:String,cursor:String?,limit:Int):AppResult<ImagePage> {
         val query="?limit=$limit"+(cursor?.let{"&cursor=${encode(it)}"}?:"")
         return request("/api/v1/cities/${encode(cityId)}/images$query").decode { j ->

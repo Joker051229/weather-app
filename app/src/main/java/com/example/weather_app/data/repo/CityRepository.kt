@@ -53,6 +53,7 @@ class CityRepository(
             }
         }
 
+    /** 城市搜索只返回候选项；点击添加后才写入关注列表。 */
     suspend fun searchCities(keyword: String): AppResult<List<CityRef>> {
         val trimmed = keyword.trim()
         if (trimmed.isEmpty()) return AppResult.Success(emptyList())
@@ -64,6 +65,7 @@ class CityRepository(
         }
     }
 
+    /** 串行处理添加：验证城市、检查重复和数量上限，再保存到本地数据库。 */
     suspend fun addCity(city: CityRef): AppResult<AddCityResult> = writeLock.withLock {
         if (!city.isValid()) return@withLock AppResult.Failure(AppError.InvalidCity, city.id)
         val cities = store.readCities().valueOrNull().orEmpty()
@@ -79,12 +81,14 @@ class CityRepository(
         }
     }
 
+    /** 删除关注城市；当前城市的后续选择由本地存储和订阅状态协调。 */
     suspend fun removeCity(cityId: String): AppResult<Unit> = writeLock.withLock {
         val cities = store.readCities().valueOrNull().orEmpty()
         if (cities.none { it.id == cityId }) return@withLock AppResult.Success(Unit)
         store.deleteCity(cityId)
     }
 
+    /** 保存当前城市 id；订阅者收到变化后重新加载该城市天气。 */
     suspend fun selectCity(cityId: String): AppResult<Unit> = writeLock.withLock {
         val cities = store.readCities().valueOrNull().orEmpty()
         if (cities.none { it.id == cityId }) {
