@@ -3,7 +3,7 @@ package com.example.weather_app
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.weather_app.core.AppResult
-import com.example.weather_app.data.repo.BackendAdviceRepository
+import com.example.weather_app.feature.BackendAdviceRepository
 import com.example.weather_app.model.*
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -37,7 +37,7 @@ class BackendAdviceHttpTest {
     fun liveWeatherThenDeepSeek() = runBlocking {
         org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("liveWeatherAdvice") == "true")
         val city = CityRef("openmeteo", "1808926", "杭州", latitude = 30.29, longitude = 120.16, timezone = "Asia/Shanghai")
-        val weather = com.example.weather_app.data.remote.OpenMeteoGateway().fetch(city, 5, 24)
+        val weather = com.example.weather_app.feature.OpenMeteoGateway().fetch(city, 5, 24)
         assertTrue("Real weather request failed: $weather", weather is AppResult.Success)
         val fetched = (weather as AppResult.Success).value
         val current = requireNotNull(fetched.current)

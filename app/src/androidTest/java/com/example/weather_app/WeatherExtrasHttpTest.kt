@@ -2,9 +2,9 @@ package com.example.weather_app
 
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.weather_app.core.getOrThrow
-import com.example.weather_app.data.local.SQLiteLocalStore
-import com.example.weather_app.data.remote.OpenMeteoGateway
-import com.example.weather_app.data.repo.WeatherRepository
+import com.example.weather_app.feature.SQLiteLocalStore
+import com.example.weather_app.feature.OpenMeteoGateway
+import com.example.weather_app.feature.WeatherRepository
 import com.example.weather_app.model.CityRef
 import java.net.InetAddress
 import java.net.ServerSocket

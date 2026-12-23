@@ -1,7 +1,7 @@
 package com.example.weather_app
 
 import com.example.weather_app.core.getOrThrow
-import com.example.weather_app.data.remote.OpenMeteoGateway
+import com.example.weather_app.feature.OpenMeteoGateway
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

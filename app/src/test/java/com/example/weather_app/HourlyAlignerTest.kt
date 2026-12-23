@@ -2,7 +2,7 @@ package com.example.weather_app
 
 import com.example.weather_app.core.AppError
 import com.example.weather_app.core.AppResult
-import com.example.weather_app.forecast.HourlyAligner
+import com.example.weather_app.feature.HourlyAligner
 import com.example.weather_app.forecast.CanvasKind
 import com.example.weather_app.forecast.WeatherCodes
 import com.example.weather_app.forecast.WindScale

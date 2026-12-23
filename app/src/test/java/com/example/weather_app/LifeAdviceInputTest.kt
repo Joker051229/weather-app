@@ -7,7 +7,7 @@ import com.example.weather_app.model.CurrentConditions
 import com.example.weather_app.model.DailyForecast
 import com.example.weather_app.model.HourlyDetail
 import com.example.weather_app.model.WeatherSnapshot
-import com.example.weather_app.ui.advice.toAdviceInput
+import com.example.weather_app.feature.toAdviceInput
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Test

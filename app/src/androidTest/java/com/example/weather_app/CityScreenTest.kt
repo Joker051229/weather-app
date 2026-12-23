@@ -1,6 +1,6 @@
 package com.example.weather_app
 
-import com.example.weather_app.ui.city.CityScreen
+import com.example.weather_app.feature.CityScreen
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.remember
@@ -14,8 +14,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import com.example.weather_app.model.CityRef
 import com.example.weather_app.ui.AppGraph
-import com.example.weather_app.ui.CityUiState
-import com.example.weather_app.ui.WeatherAppState
+import com.example.weather_app.feature.CityUiState
+import com.example.weather_app.feature.WeatherAppState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test

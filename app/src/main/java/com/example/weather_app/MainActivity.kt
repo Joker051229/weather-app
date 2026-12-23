@@ -8,7 +8,7 @@ import com.example.weather_app.ui.WeatherApp
 
 /**
  * Android 系统启动入口。
- * 初始化应用依赖后交给 WeatherApp 显示页面；各项业务页面已移到 ui 的对应功能目录。
+ * 初始化应用依赖后交给 WeatherApp 显示页面；各大功能集中在 feature 文件夹，页面导航与依赖装配在 ui/WeatherApp.kt。
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

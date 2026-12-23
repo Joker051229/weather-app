@@ -1,7 +1,7 @@
 package com.example.weather_app
 
-import com.example.weather_app.ui.forecast.forecastTemperatureFraction
-import com.example.weather_app.ui.forecast.temperatureIndexAt
+import com.example.weather_app.feature.forecastTemperatureFraction
+import com.example.weather_app.feature.temperatureIndexAt
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

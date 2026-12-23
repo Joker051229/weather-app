@@ -1,7 +1,7 @@
 package com.example.weather_app
 
 import com.example.weather_app.core.AppResult
-import com.example.weather_app.data.repo.BackendAdviceRepository
+import com.example.weather_app.feature.BackendAdviceRepository
 import com.example.weather_app.model.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async

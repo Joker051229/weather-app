@@ -3,7 +3,7 @@ package com.example.weather_app
 import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.weather_app.core.getOrThrow
-import com.example.weather_app.data.local.SQLiteLocalStore
+import com.example.weather_app.feature.SQLiteLocalStore
 import com.example.weather_app.ui.AppGraph
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

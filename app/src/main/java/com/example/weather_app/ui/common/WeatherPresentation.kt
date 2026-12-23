@@ -2,7 +2,7 @@ package com.example.weather_app.ui.common
 
 import androidx.compose.ui.graphics.Color
 import com.example.weather_app.model.DaySummary
-import com.example.weather_app.ui.HomeViewData
+import com.example.weather_app.feature.HomeViewData
 import kotlin.math.roundToInt
 import com.example.weather_app.HourlyWeather
 

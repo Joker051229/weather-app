@@ -1,8 +1,8 @@
 package com.example.weather_app
 
-import com.example.weather_app.data.repo.BackendAdviceRepository
+import com.example.weather_app.feature.BackendAdviceRepository
 import com.example.weather_app.model.*
-import com.example.weather_app.ui.advice.loadLifeAdvice
+import com.example.weather_app.feature.loadLifeAdvice
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*

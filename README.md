@@ -35,36 +35,34 @@ APK：`app/build/outputs/apk/debug/app-debug.apk`。需要 `android.permission.I
   - AQI（美国口径）和 PM2.5 来自 [Open-Meteo Air Quality API / CAMS ENSEMBLE](https://open-meteo.com/en/docs/air-quality-api) 模型估计；该接口失败时其他天气照常展示。
 - 搜索「湖南」等省级名称时，App 从离线目录列出本省市州。带省名的城市搜索用行政区域消歧。目录的标识、坐标和名单来源见[地名数据声明](app/src/main/resources/THIRD-PARTY-GEODATA.txt)。
 - 逐小时预报显示当前城市快照中的原始整点值，温度和天气状态按同一时间戳配对。
-- 上层只依赖 `WeatherGateway` / `CitySearchGateway` 接口，换供应商只需新增实现并在 `ui/AppGraph.kt` 装配。
+- 上层只依赖 `WeatherGateway` / `CitySearchGateway` 接口，换供应商只需新增实现并在 `ui/WeatherApp.kt` 中的 `AppGraph` 装配。
 - 真实服务失败时走缓存或分类错误；未使用的演示天气数据源和旧接口适配层已移除。
 
-## 代码结构（基本功能部分）
+## 代码结构（按大功能集中）
 
-```
+Android Studio 展开 `app → kotlin+java → com.example.weather_app → feature`，每个大功能集中在一个文件内，按中文分段注释阅读。
+
+```text
 app/src/main/java/com/example/weather_app/
-├── MainActivity.kt           # Android 启动入口，业务页面已按功能拆分
-├── core/                     # AppResult、AppError
-├── model/                    # 天气、趋势、图片、生活建议、本地数据等独立模型
-├── HourlyWeather.kt          # 温度图使用的逐小时温度点
-├── forecast/                 # 25 点对齐、WMO 天气码、蒲福风级
-├── data/remote/              # HttpJsonClient、OpenMeteoGateway
-├── data/local/               # LocalStore 契约、SQLiteLocalStore、JSON 缓存编解码
-├── data/repo/                # CityRepository、WeatherRepository、DailyForecastMapper
-│                             # HttpImageRepository、图片连接配置、AdviceRepository
-├── domain/                   # TravelWindowEvaluator（创新项接缝）
-└── ui/
-    ├── WeatherApp.kt         # 页面导航与功能装配
-    ├── home/                 # 天气首页、实时天气卡片、天气插画
-    ├── city/                 # 城市查询、添加、切换、删除
-    ├── forecast/             # 逐小时、多日预报、每日详情、交互温度曲线
-    ├── advice/               # 智能生活建议状态与卡片
-    ├── common/               # 共享天气图标、颜色、时区格式化
-    ├── ImageShareScreen.kt   # 实景分享
-    ├── LocalDataScreen.kt    # 本地缓存与查询记录
-    └── AppGraph.kt           # Repository 装配；WeatherAppState 管理城市与天气状态
+├── MainActivity.kt             # Android 启动入口
+├── ui/WeatherApp.kt            # 页面导航、AppContainer 和 AppGraph 装配
+├── feature/
+│   ├── HomeFeature.kt          # 首页、实时天气卡片、天气背景插画
+│   ├── WeatherFeature.kt       # 天气状态、缓存选择、网络请求和 JSON 解析
+│   ├── CityFeature.kt          # 城市页面、城市 Repository、本地省市目录
+│   ├── ForecastFeature.kt      # 小时/多日曲线、每日详情、选点和数据筛选
+│   ├── LifeAdviceFeature.kt    # 建议状态、请求、解析、缓存、规则备用和显示
+│   ├── ImageShareFeature.kt    # 实景页面、选图、上传、图片查询与服务配置
+│   └── LocalDataFeature.kt     # 本地数据页面、SQLite、缓存编码和存储接口
+├── ui/common/                 # 共用颜色、天气图标和时间格式化
+├── model/                     # 共用数据结构
+├── core/                      # 共用成功/失败结果与错误类型
+├── forecast/                  # 共用天气代码与风级工具
+├── domain/                    # 出行时段规则
+└── HourlyWeather.kt           # 曲线使用的温度点类型
 ```
 
-按功能查找源码、核心函数入口和答辩讲解顺序见 [功能代码导航与答辩说明](docs/功能代码导航与答辩说明.md)。各功能入口与关键步骤已补充中文注释。
+入口函数、文件内讲解顺序和旧文件对照见 [功能代码导航与答辩说明](docs/功能代码导航与答辩说明.md)。文件合并保留原有函数职责与业务行为；模型代理 `server/server.mjs` 和图片服务器 `server/src/main/kotlin/weather/server/ImageServer.kt` 独立运行。
 
 模块分工与对接方式见 [`docs/integration/team-contracts.md`](docs/integration/team-contracts.md)，
 分层与关键规则见 [`docs/architecture/architecture.md`](docs/architecture/architecture.md)。
@@ -86,11 +84,11 @@ app/src/main/java/com/example/weather_app/
 
 ## 首页生活建议展示
 
-Android App 在天气首页只展示一组综合生活建议，包含穿衣、出行、户外和温差四项。Android 界面位于 `ui/advice/LifeAdviceCard.kt`，`LifeAdviceState.kt` 每次只请求一次 GENERAL 综合场景。天气更新或切换城市时重新加载，模型接口不可用时使用规则建议。
+Android App 在天气首页只展示一组综合生活建议，包含穿衣、出行、户外和温差四项。客户端代码集中在 `feature/LifeAdviceFeature.kt`，每次只请求一次 GENERAL 综合场景。天气更新或切换城市时重新加载，模型接口不可用时使用规则建议。
 
 ## 源码清理说明
 
-当前交付保留 Android App、生活建议后端、图片共享服务器和有效业务测试。未使用的微信小程序源码、默认 Compose 主题、两个模板测试及旧天气接口/演示数据已移除；小程序原版本可从 Git 历史恢复。`HourlyWeather.kt` 与 `DailyForecastMapper.kt` 保留原页面依赖的数据结构和日期转换。
+当前交付保留 Android App、生活建议后端、图片共享服务器和有效业务测试。未使用的微信小程序源码、默认 Compose 主题、两个模板测试及旧天气接口/演示数据已移除；小程序原版本可从 Git 历史恢复。`HourlyWeather.kt` 保留温度点类型；`DailyForecastMapper` 已合入 `feature/ForecastFeature.kt`，保留原日期转换逻辑。
 
 `docs/development-trace/`、部分早期对接/验证文档记录历史实现；当前功能入口以[功能代码导航与答辩说明](docs/功能代码导航与答辩说明.md)为准。构建缓存由 `.gitignore` 排除，模型密钥、数据库和本机配置不提交仓库。
 

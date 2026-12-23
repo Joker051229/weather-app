@@ -3,10 +3,10 @@ package com.example.weather_app
 import com.example.weather_app.core.AppError
 import com.example.weather_app.core.AppResult
 import com.example.weather_app.core.valueOrNull
-import com.example.weather_app.data.local.InMemoryLocalStore
-import com.example.weather_app.data.remote.CitySearchGateway
-import com.example.weather_app.data.repo.AddCityResult
-import com.example.weather_app.data.repo.CityRepository
+import com.example.weather_app.feature.InMemoryLocalStore
+import com.example.weather_app.feature.CitySearchGateway
+import com.example.weather_app.feature.AddCityResult
+import com.example.weather_app.feature.CityRepository
 import com.example.weather_app.model.CityRef
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

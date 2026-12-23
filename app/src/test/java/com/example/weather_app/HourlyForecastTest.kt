@@ -1,18 +1,18 @@
 package com.example.weather_app
 
-import com.example.weather_app.forecast.nextHourlyForecast
+import com.example.weather_app.feature.nextHourlyForecast
 import com.example.weather_app.model.HourlyDetail
 import com.example.weather_app.model.WeatherSnapshot
 import com.example.weather_app.model.CityRef
-import com.example.weather_app.ui.forecast.temperatureIndexAt
-import com.example.weather_app.ui.forecast.dailyHourlyForecast
+import com.example.weather_app.feature.temperatureIndexAt
+import com.example.weather_app.feature.dailyHourlyForecast
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.example.weather_app.data.repo.WeatherLoad
+import com.example.weather_app.feature.WeatherLoad
 import com.example.weather_app.model.Freshness
-import com.example.weather_app.ui.HomeViewData
+import com.example.weather_app.feature.HomeViewData
 
 class HourlyForecastTest {
     @Test
@@ -73,7 +73,7 @@ class HourlyForecastTest {
             cityId = "test", snapshotId = "test", source = "open-meteo", observedAt = 1L,
             weather = com.example.weather_app.model.AdviceWeather(temperatureC = 34.0, condition = "阵雨", humidityPercent = 85.0),
         )
-        val repository = com.example.weather_app.data.repo.RuleBasedAdviceRepository()
+        val repository = com.example.weather_app.feature.RuleBasedAdviceRepository()
         val result = repository.getAdvice(input) as com.example.weather_app.core.AppResult.Success
         assertEquals(com.example.weather_app.model.AdviceSource.RULE, result.value.source)
         assertTrue(result.value.travel.text.contains("带伞"))

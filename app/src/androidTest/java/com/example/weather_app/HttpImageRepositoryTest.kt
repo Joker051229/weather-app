@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.media.ExifInterface
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.weather_app.core.getOrThrow
-import com.example.weather_app.data.repo.HttpImageRepository
+import com.example.weather_app.feature.HttpImageRepository
 import com.example.weather_app.model.CityRef
 import com.example.weather_app.model.UploadImage
 import kotlinx.coroutines.runBlocking
