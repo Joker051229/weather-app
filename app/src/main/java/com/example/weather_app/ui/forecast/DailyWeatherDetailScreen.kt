@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -37,7 +36,7 @@ import com.example.weather_app.R
 
 /**
  * 每日天气详情：从同一份天气快照读取当天最高/最低温、日照、紫外线和日出日落。
- * 按所选日期筛出逐小时温度，复用 TemperatureTrendChart，并展示可滚动的逐小时列表。
+ * 按所选日期筛出逐小时温度，复用 TemperatureTrendChart 展示温度变化。
  */
 @Composable
 internal fun DailyWeatherDetailScreen(snapshot: com.example.weather_app.model.WeatherSnapshot, day: DaySummary, modifier: Modifier = Modifier, onBack: () -> Unit) {
@@ -72,13 +71,6 @@ internal fun DailyWeatherDetailScreen(snapshot: com.example.weather_app.model.We
             item { TemperatureTrendChart(hourly, wholeDay = true, accent = accent, timezone = snapshot.city.timezone, details = snapshot.hourly) }
         } else {
             item { Text("该日期逐小时温度暂不可用", color = Muted) }
-        }
-        item { Text("逐小时温度 · ${snapshot.city.timezone}", color = Ink, fontSize = 18.sp) }
-        items(hourly, key = { it.timeMillis }) { hour ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(hourLabel(hour.timeMillis, snapshot.city.timezone), color = Ink, modifier = Modifier.weight(1f))
-                Text("${hour.temperature}°", color = accent, fontSize = 20.sp)
-            }
         }
     }
 }
