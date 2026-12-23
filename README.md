@@ -36,7 +36,7 @@ APK：`app/build/outputs/apk/debug/app-debug.apk`。需要 `android.permission.I
 - 搜索「湖南」等省级名称时，App 从离线目录列出本省市州。带省名的城市搜索用行政区域消歧。目录的标识、坐标和名单来源见[地名数据声明](app/src/main/resources/THIRD-PARTY-GEODATA.txt)。
 - 逐小时预报显示当前城市快照中的原始整点值，温度和天气状态按同一时间戳配对。
 - 上层只依赖 `WeatherGateway` / `CitySearchGateway` 接口，换供应商只需新增实现并在 `ui/AppGraph.kt` 装配。
-- 演示数据 `DemoWeatherDataSource` 只在显式注入时使用；真实服务失败时走缓存或分类错误，不会静默回退演示源。
+- 真实服务失败时走缓存或分类错误；未使用的演示天气数据源和旧接口适配层已移除。
 
 ## 代码结构（基本功能部分）
 
@@ -45,11 +45,11 @@ app/src/main/java/com/example/weather_app/
 ├── MainActivity.kt           # Android 启动入口，业务页面已按功能拆分
 ├── core/                     # AppResult、AppError
 ├── model/                    # 天气、趋势、图片、生活建议、本地数据等独立模型
-├── legacy/                   # 旧契约（CityWeather/HourlyWeather/WeatherScreenData/WeatherDataSource）
+├── HourlyWeather.kt          # 温度图使用的逐小时温度点
 ├── forecast/                 # 25 点对齐、WMO 天气码、蒲福风级
 ├── data/remote/              # HttpJsonClient、OpenMeteoGateway
 ├── data/local/               # LocalStore 契约、SQLiteLocalStore、JSON 缓存编解码
-├── data/repo/                # CityRepository、WeatherRepository、LegacyMapper
+├── data/repo/                # CityRepository、WeatherRepository、DailyForecastMapper
 │                             # HttpImageRepository、图片连接配置、AdviceRepository
 ├── domain/                   # TravelWindowEvaluator（创新项接缝）
 └── ui/
@@ -72,10 +72,9 @@ app/src/main/java/com/example/weather_app/
 ## 关键约定
 
 - 城市身份是 `provider + providerCityId`，显示名不作主键；同名城市靠行政区区分，最多 20 个。
-- 天气指标缺失时显示「暂无」，不用 0 或假数据兜底；旧模型的 Int 字段不塞哨兵值。
-- `WeatherScreenData.hourlyForecast` 仍按时间升序包含当前至 +24 小时的 25 个点
-  （`HourlyWeather(timeMillis, temperature)`，毫秒 + 摄氏度），由 `HourlyAligner` 生成：
-  整点样本直接取，非整点仅在相邻样本间线性插值，覆盖不足则趋势不可用。
+- 天气指标缺失时显示「暂无」，不用 0 或假数据兜底。
+- 首页和趋势图使用未来 24 小时内的原始逐小时样本，按时间排序并去重；`HourlyWeather` 的单位为毫秒时间戳与摄氏度。
+- `HourlyAligner` 保留为生活建议的未来温差计算提供对齐数据；非整点仅在完整相邻样本间插值，覆盖不足返回不可用。
 
 ## 协作
 
@@ -87,4 +86,10 @@ app/src/main/java/com/example/weather_app/
 
 ## 首页生活建议展示
 
-Android App 与微信小程序均在天气首页直接展示日常、通勤、户外三组建议，每组包含穿衣、出行、户外和温差四项；无须点击场景切换按钮。Android 界面位于 `ui/advice/LifeAdviceCard.kt`，三个场景的请求由 `LifeAdviceState.kt` 统一加载。天气更新或切换城市时重新加载，模型接口不可用时各组使用规则建议。
+Android App 在天气首页直接展示日常、通勤、户外三组建议，每组包含穿衣、出行、户外和温差四项；无须点击场景切换按钮。Android 界面位于 `ui/advice/LifeAdviceCard.kt`，三个场景的请求由 `LifeAdviceState.kt` 统一加载。天气更新或切换城市时重新加载，模型接口不可用时各组使用规则建议。
+
+## 源码清理说明
+
+当前交付保留 Android App、生活建议后端、图片共享服务器和有效业务测试。未使用的微信小程序源码、默认 Compose 主题、两个模板测试及旧天气接口/演示数据已移除；小程序原版本可从 Git 历史恢复。`HourlyWeather.kt` 与 `DailyForecastMapper.kt` 保留原页面依赖的数据结构和日期转换。
+
+`docs/development-trace/`、部分早期对接/验证文档记录历史实现；当前功能入口以[功能代码导航与答辩说明](docs/功能代码导航与答辩说明.md)为准。构建缓存由 `.gitignore` 排除，模型密钥、数据库和本机配置不提交仓库。

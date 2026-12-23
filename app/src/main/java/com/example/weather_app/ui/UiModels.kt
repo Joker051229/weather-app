@@ -43,7 +43,7 @@ data class HomeViewData(
         fun from(snapshot: WeatherSnapshot, load: WeatherLoad): HomeViewData {
             val current = snapshot.current
             val upcoming = snapshot.nextHourlyForecast()
-            val days = com.example.weather_app.data.repo.LegacyMapper.daySummaries(
+            val days = com.example.weather_app.data.repo.DailyForecastMapper.daySummaries(
                 daily = snapshot.daily,
                 timezone = snapshot.city.timezone,
                 nowMillis = snapshot.fetchedAt,

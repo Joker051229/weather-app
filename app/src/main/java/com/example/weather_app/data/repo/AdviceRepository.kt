@@ -4,7 +4,6 @@ import com.example.weather_app.core.AppResult
 import com.example.weather_app.model.AdviceBundle
 import com.example.weather_app.model.AdviceInput
 import com.example.weather_app.model.AdviceItem
-import com.example.weather_app.model.AdviceScene
 
 /**
  * ============================================================================
@@ -25,6 +24,3 @@ interface AdviceRepository {
 
     suspend fun getTravelAdvice(input: AdviceInput): AppResult<AdviceItem>
 }
-
-/** 由 [AdviceScene] 与快照拼装请求；实现方可按需扩展字段，但白名单之外不得新增。 */
-fun AdviceInput.copyWithScene(scene: AdviceScene): AdviceInput = copy(scene = scene)

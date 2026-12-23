@@ -6,7 +6,7 @@
 ## 分层与依赖方向
 
 ```
-Compose UI (MainActivity.kt)
+Compose UI (ui/WeatherApp.kt 与 ui 各功能目录)
         │  只读 UiState、只发事件
         ▼
 WeatherAppState (ui/WeatherAppState.kt)        状态机：requestId、切城、刷新节流
@@ -28,20 +28,19 @@ Repository（唯一业务入口）
 
 - UI 不直接调网络或数据库；Repository 不返回 DTO 或数据库实体给 Compose。
 - 公共契约只依赖基础 Kotlin 类型；错误统一用 `AppResult<T>` + `AppError`，不在 UI 层判断 HTTP 码。
-- 旧契约 `WeatherDataSource`（API-001/002）保留签名，由 `RepositoryBackedWeatherDataSource` 实现，
-  供旧调用方与演示页使用；真实服务失效只走缓存或返回分类错误，**不会**静默回退 Demo。
+- 旧天气接口和未使用的演示数据源已移除；当前页面直接使用 Repository 和 UiState，失败时走缓存或分类错误。
 
 ## 文件地图
 
 | 目录 | 文件 | 职责 |
 |---|---|---|
 | `core/` | `AppResult.kt`、`AppError.kt` | 统一结果与错误枚举（需求 6.8） |
-| `model/` | `CityRef.kt`、`WeatherModels.kt`、`EngagementModels.kt` | 规范数据模型（需求 7.3） |
-| `legacy/` | `LegacyWeatherContract.kt` | 旧 `CityWeather`/`HourlyWeather`/`WeatherScreenData`/`WeatherDataSource`/`DemoWeatherDataSource` |
+| `model/` | `CityRef.kt`、`WeatherModels.kt`、`AdviceModels.kt` 等按功能拆分的模型 | 规范数据模型（需求 7.3） |
+| 根包 | `HourlyWeather.kt` | 图表使用的逐小时温度点 |
 | `forecast/` | `HourlyAligner.kt`、`WeatherCodes.kt`、`WindScale.kt` | 25 点对齐、WMO 天气码映射、蒲福风级 |
 | `data/remote/` | `HttpJsonClient.kt`、`WeatherGateway.kt`、`OpenMeteoGateway.kt` | 真实天气与地理服务接入 |
-| `data/local/` | `LocalStore.kt`、`InMemoryLocalStore.kt` | 本地存储契约 + 临时内存实现（队友替换） |
-| `data/repo/` | `CityRepository.kt`、`WeatherRepository.kt`、`LegacyMapper.kt`、`RepositoryBackedWeatherDataSource.kt` | 业务逻辑与兼容映射 |
+| `data/local/` | `LocalStore.kt`、`SQLiteLocalStore.kt`、`InMemoryLocalStore.kt` | 存储契约、生产 SQLite 实现与测试内存实现 |
+| `data/repo/` | `CityRepository.kt`、`WeatherRepository.kt`、`DailyForecastMapper.kt` | 业务逻辑与每日预报展示转换 |
 | `data/repo/` | `ImageRepository.kt`、`AdviceRepository.kt` | 队友模块契约与占位实现 |
 | `domain/` | `TravelWindowEvaluator.kt` | 创新项规则契约与占位实现 |
 | `ui/` | `AppGraph.kt`、`WeatherAppState.kt`、`UiModels.kt` | 依赖装配、页面状态机、展示模型 |
@@ -54,7 +53,7 @@ Repository（唯一业务入口）
 - 候选以 `provider + providerCityId` 为身份，显示为「城市 · 行政区 · 国家码」，同名城市靠行政区区分。
 - 天气：一次 `/v1/forecast` 取回 `current + hourly + daily`，`wind_speed_unit=ms`、`timeformat=unixtime`、
   气压取 `surface_pressure`（UI 标注「地面气压」）。
-- 缺失指标保持 `null`，UI 显示「暂无」；旧模型的 Int 字段不塞哨兵值。
+- 缺失指标保持 `null`，UI 显示「暂无」。
 
 ### 2. 刷新与并发（FR-003）
 
@@ -72,6 +71,8 @@ Repository（唯一业务入口）
 - 切换：`WeatherAppState` 先清空旧城视图再加载，杜绝异城数据串台。
 
 ### 4. 天气趋势（FR-008—FR-010）
+
+当前首页和趋势页展示供应商原始整点样本，由 `nextHourlyForecast()` 筛选未来 24 小时并排序去重；每日标题按实际展示的日期数量显示。`HourlyAligner` 仍提供建议温差所需的对齐数据。下面的 25 点约定和插值细节记录早期对齐实现，不代表现有图表额外补造整点样本。
 
 - `HourlyAligner` 生成严格 25 点：t0 = 当前观测时间，第 0 点用真实当前温度，
   i=1..24 目标 = t0+i×1h；有精确样本直接用，否则仅在左右完整样本间线性插值，

@@ -1,4 +1,0 @@
-{
-  "desc": "晴时天气小程序页面索引",
-  "rules": [{ "action": "allow", "page": "*" }]
-}

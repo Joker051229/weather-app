@@ -1,1 +1,0 @@
-.chart { width:100%; height:420rpx; margin-top:24rpx; }.trend-row { display:flex; justify-content:space-between; padding:20rpx 0; border-bottom:1rpx solid #EDF1F7; font-size:28rpx; }.trend-row:last-child { border-bottom:0; }

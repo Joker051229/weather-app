@@ -1,5 +1,9 @@
 package com.example.weather_app
 
+import com.example.weather_app.forecast.nextHourlyForecast
+import com.example.weather_app.model.HourlyDetail
+import com.example.weather_app.model.WeatherSnapshot
+import com.example.weather_app.model.CityRef
 import com.example.weather_app.ui.forecast.temperatureIndexAt
 import com.example.weather_app.ui.forecast.dailyHourlyForecast
 
@@ -79,17 +83,28 @@ class HourlyForecastTest {
     }
 
     @Test
-    fun forecastCoversFull24HoursAcrossMidnight() {
-        val start = java.util.GregorianCalendar(2026, 11, 9, 23, 35).timeInMillis
-        val forecast = demoHourlyForecast(start, 26)
-
-        assertEquals(25, forecast.size)
-        assertEquals(start, forecast.first().timeMillis)
-        assertEquals(start + 24 * 3_600_000L, forecast.last().timeMillis)
-        assertEquals(26, forecast.first().temperature)
-        assertTrue(forecast.zipWithNext().all { (a, b) -> b.timeMillis - a.timeMillis == 3_600_000L })
-        assertEquals("12月10日 00:35", forecast[1].dateTime)
-        assertEquals("12月10日 23:35", forecast.last().dateTime)
+    fun forecastKeepsOnlyValidNativeSamplesWithin24HoursAcrossMidnight() {
+        val zone = java.time.ZoneId.of("Asia/Shanghai")
+        val start = java.time.LocalDateTime.of(2026, 12, 9, 23, 35).atZone(zone).toInstant().toEpochMilli()
+        val hour = 3_600_000L
+        val snapshot = WeatherSnapshot(
+            snapshotId = "boundary", fetchedAt = start, currentExpiresAt = start, forecastExpiresAt = start,
+            city = CityRef("openmeteo", "1", "长沙", latitude = 28.2, longitude = 112.97, timezone = zone.id),
+            hourly = listOf(
+                HourlyDetail(start + 25 * hour, 8.0),
+                HourlyDetail(start + 24 * hour, 9.0),
+                HourlyDetail(start + hour, 10.0),
+                HourlyDetail(start + hour, 99.0),
+                HourlyDetail(start, 12.0),
+                HourlyDetail(start - hour, 13.0),
+                HourlyDetail(start + 2 * hour, null),
+                HourlyDetail(start + 3 * hour, Double.NaN),
+            ),
+        )
+        val forecast = snapshot.nextHourlyForecast()
+        assertEquals(listOf(start, start + hour, start + 24 * hour), forecast.map { it.timeMillis })
+        assertEquals(listOf(12.0, 10.0, 9.0), forecast.map { it.temperatureC })
+        assertEquals(java.time.LocalDate.of(2026, 12, 10),
+            java.time.Instant.ofEpochMilli(forecast.last().timeMillis).atZone(zone).toLocalDate())
     }
 }
-

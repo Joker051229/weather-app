@@ -1,7 +1,5 @@
 package com.example.weather_app.ui
 
-import com.example.weather_app.CityWeather
-import com.example.weather_app.HourlyWeather
 import com.example.weather_app.data.local.InMemoryLocalStore
 import com.example.weather_app.data.local.LocalStore
 import com.example.weather_app.data.remote.HttpJsonClient
@@ -11,7 +9,6 @@ import com.example.weather_app.data.repo.BackendAdviceRepository
 import com.example.weather_app.BuildConfig
 import com.example.weather_app.data.repo.CityRepository
 import com.example.weather_app.data.repo.ImageRepository
-import com.example.weather_app.data.repo.RepositoryBackedWeatherDataSource
 import com.example.weather_app.data.repo.UnconfiguredImageRepository
 import com.example.weather_app.data.repo.WeatherRepository
 import com.example.weather_app.domain.TravelWindowEvaluator
@@ -60,12 +57,6 @@ class AppGraph(
         preferences.edit().putBoolean("initial_city_ready", true).apply()
         return com.example.weather_app.core.AppResult.Success(Unit)
     }
-
-    /** API-001 / API-002 兼容实现（旧签名，内部转调 Repository）。 */
-    val legacyWeatherDataSource = RepositoryBackedWeatherDataSource(
-        cityRepository = cityRepository,
-        weatherRepository = weatherRepository,
-    )
 
     companion object {
         fun production(context: android.content.Context): AppGraph = AppGraph(
