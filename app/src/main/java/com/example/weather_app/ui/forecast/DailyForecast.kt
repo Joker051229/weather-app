@@ -1,48 +1,36 @@
 package com.example.weather_app.ui.forecast
 
-import androidx.compose.foundation.border
-import androidx.compose.foundation.background
+import android.graphics.Paint
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.weather_app.HourlyWeather
 import com.example.weather_app.model.DaySummary
 import com.example.weather_app.ui.HomeViewData
+import com.example.weather_app.ui.common.*
 import kotlin.math.roundToInt
-import com.example.weather_app.ui.common.Ink
-import com.example.weather_app.ui.common.Muted
-import com.example.weather_app.ui.common.Sky
-import com.example.weather_app.ui.common.formatIn
-import com.example.weather_app.ui.common.temperatureRange
-import com.example.weather_app.ui.common.WeatherGlyph
-import com.example.weather_app.HourlyWeather
 
-/**
- * 多日预报列表：每一行都是可点击入口，显示天气、温度范围和当天迷你折线。
- * 点击后把 DaySummary 交给外层导航；筛选函数与该功能放在一起，方便讲解。
- */
 /** 按城市时区筛选指定日期的原始逐小时预报，避免设备时区不同造成日期错位。 */
 internal fun dailyHourlyForecast(snapshot: com.example.weather_app.model.WeatherSnapshot, date: String): List<HourlyWeather> {
     val zone = java.time.ZoneId.of(snapshot.city.timezone)
@@ -50,58 +38,81 @@ internal fun dailyHourlyForecast(snapshot: com.example.weather_app.model.Weather
         .sortedBy { it.timeMillis }.mapNotNull { hour -> hour.temperatureC?.let { HourlyWeather(hour.timeMillis, it.roundToInt()) } }
 }
 
+/** 多日预报：日期、天气图标与高低温共用相同列宽和坐标，横滑时整体同步移动。 */
 @Composable
 internal fun DailyForecast(home: HomeViewData, onOpenDay: (DaySummary) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        home.days.forEach { day ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .background(Color.White).border(1.dp, Color(0xFFE9EEF6), RoundedCornerShape(16.dp))
-                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "查看${day.label}天气详情") { onOpenDay(day) }
-                .padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(day.label, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Text(day.date, color = Muted, fontSize = 11.sp)
+    val warm = Color(0xFFE7A357)
+    val cool = Color(0xFF4C9DAB)
+    Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.background(Brush.verticalGradient(listOf(Color(0xFFEBF3FB), Color.White))).padding(14.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("多日气温走势", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("● 最高", color = warm, fontSize = 11.sp)
+                    Text("● 最低", color = cool, fontSize = 11.sp)
                 }
-                WeatherGlyph(day.condition, Sky, Modifier.size(30.dp))
-                Text(day.condition, color = Muted, fontSize = 12.sp, modifier = Modifier.width(76.dp).padding(start = 8.dp))
-                // 每日行内的小曲线和详情页都使用该日期的逐小时温度。
-                TemperatureSparkline(home.nativeHourly.filter { formatIn(it.timeMillis, home.timezone, "yyyy-MM-dd") == day.date })
-                Text(temperatureRange(day.minC, day.maxC), color = Ink, fontSize = 13.sp)
-                Text(" ›", color = Sky, fontSize = 22.sp)
             }
-        }
-    }
-}
-
-@Composable
-private fun TemperatureSparkline(forecast: List<HourlyWeather>) {
-    val values = forecast.map { it.temperature }
-    Canvas(Modifier.width(72.dp).height(32.dp).semantics {
-        contentDescription = "全天温度曲线，最低${values.minOrNull() ?: 0}度，最高${values.maxOrNull() ?: 0}度"
-    }.padding(horizontal = 4.dp, vertical = 2.dp)) {
-        if (values.size > 1) {
-            val low = values.minOrNull() ?: return@Canvas
-            val range = ((values.maxOrNull() ?: low) - low).coerceAtLeast(1)
-            val points = values.mapIndexed { index, value ->
-                androidx.compose.ui.geometry.Offset(
-                    x = size.width * index / values.lastIndex,
-                    y = size.height * (1f - (value - low).toFloat() / range),
-                )
+            Spacer(Modifier.height(18.dp))
+            if (home.days.isEmpty()) {
+                Text("暂无多日预报", color = Muted, modifier = Modifier.padding(12.dp))
+            } else {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val chartWidth = maxOf(maxWidth, 68.dp * home.days.size)
+                    val columnWidth = chartWidth / home.days.size
+                    // 每日列和两条曲线放在同一个滚动容器，防止日期与温度点错位。
+                    Box(Modifier.horizontalScroll(rememberScrollState())) {
+                        Box(Modifier.width(chartWidth).height(270.dp)) {
+                            Row {
+                                home.days.forEach { day ->
+                                    Column(
+                                        Modifier.width(columnWidth).fillMaxHeight()
+                                            .clickable(role = Role.Button, onClickLabel = "查看${day.label}天气详情") { onOpenDay(day) }
+                                            .semantics { contentDescription = "${day.label}，${day.date}，${day.condition}，最高${day.maxC?.roundToInt()?.toString() ?: "暂无"}度，最低${day.minC?.roundToInt()?.toString() ?: "暂无"}度" },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(day.label, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(day.date.drop(5).replace('-', '/'), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+                                        Text(day.condition, color = Ink.copy(alpha = .75f), fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 15.dp))
+                                        WeatherGlyph(day.condition, cool, Modifier.padding(top = 5.dp).size(32.dp))
+                                        Spacer(Modifier.weight(1f))
+                                        Text("详情 ›", color = cool, fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp))
+                                    }
+                                }
+                            }
+                            // 高低温使用同一纵轴范围；null 只留空，曲线在缺失处断开，不补造数值。
+                            Canvas(Modifier.fillMaxWidth().padding(top = 125.dp).height(120.dp)) {
+                                val temperatures = home.days.flatMap { listOfNotNull(it.maxC, it.minC) }.filter { it.isFinite() }
+                                val low = temperatures.minOrNull() ?: return@Canvas
+                                val high = temperatures.maxOrNull() ?: return@Canvas
+                                val cell = size.width / home.days.size
+                                fun series(values: List<Double?>, color: Color, above: Boolean) {
+                                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                        this.color = color.toArgb(); textSize = 14.sp.toPx(); textAlign = Paint.Align.CENTER
+                                        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                                    }
+                                    var run = mutableListOf<androidx.compose.ui.geometry.Offset>()
+                                    fun finish() {
+                                        if (run.size > 1) drawPath(forecastCurve(run), color, style = Stroke(width = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                                        run = mutableListOf()
+                                    }
+                                    values.forEachIndexed { index, value ->
+                                        if (value == null || !value.isFinite()) { finish(); return@forEachIndexed }
+                                        val point = androidx.compose.ui.geometry.Offset(cell * (index + .5f), 24.dp.toPx() + (size.height - 48.dp.toPx()) * forecastTemperatureFraction(value, low, high))
+                                        run += point
+                                        drawCircle(Color.White, 5.dp.toPx(), point)
+                                        drawCircle(color, 3.dp.toPx(), point)
+                                        drawContext.canvas.nativeCanvas.drawText("${value.roundToInt()}°", point.x, point.y + if (above) -12.dp.toPx() else 23.dp.toPx(), paint)
+                                    }
+                                    finish()
+                                }
+                                series(home.days.map { it.maxC }, warm, true)
+                                series(home.days.map { it.minC }, cool, false)
+                            }
+                        }
+                    }
+                }
+                Text("左右滑动查看 · 点击日期进入详情", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp))
             }
-            val line = Path().apply {
-                moveTo(points.first().x, points.first().y)
-                points.drop(1).forEach { lineTo(it.x, it.y) }
-            }
-            val area = Path().apply {
-                addPath(line)
-                lineTo(points.last().x, size.height)
-                lineTo(points.first().x, size.height)
-                close()
-            }
-            drawPath(area, Brush.verticalGradient(listOf(Sky.copy(alpha = .22f), Sky.copy(alpha = .015f))))
-            drawPath(line, Sky, style = Stroke(width = 2.2.dp.toPx()))
-            drawCircle(Color.White, 4.dp.toPx(), points[values.indexOf(values.maxOrNull())])
-            drawCircle(Color(0xFFEF9E43), 2.5.dp.toPx(), points[values.indexOf(values.maxOrNull())])
         }
     }
 }

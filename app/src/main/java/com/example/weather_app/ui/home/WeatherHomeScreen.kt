@@ -167,7 +167,7 @@ private fun WeatherScreen(
                 }
                 if (home.hourly.size > 1) {
                     HourlyForecast(
-                        forecast = home.hourly.take(8),
+                        forecast = home.hourly,
                         timezone = home.timezone,
                         conditionOf = { hour -> conditionAt(home, hour) },
                         onClick = onOpenTrend,

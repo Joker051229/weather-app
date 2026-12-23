@@ -14,6 +14,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun WeatherGlyph(condition: String, tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {
+        // 数据缺失时显示中性符号，避免把未知天气画成晴天。
+        if (condition.isBlank() || condition.contains("未知")) {
+            drawLine(tint.copy(alpha = .5f), androidx.compose.ui.geometry.Offset(size.width * .3f, size.height * .5f), androidx.compose.ui.geometry.Offset(size.width * .7f, size.height * .5f), 2.dp.toPx())
+            return@Canvas
+        }
         val center = androidx.compose.ui.geometry.Offset(size.width * .5f, size.height * .42f)
         val radius = size.minDimension * .17f
         val isRain = condition.contains("雨")
@@ -37,14 +42,16 @@ internal fun WeatherGlyph(condition: String, tint: Color, modifier: Modifier = M
                 cubicTo(size.width * .92f, size.height * .48f, size.width * .96f, size.height * .72f, size.width * .77f, size.height * .73f)
                 close()
             }
-            drawPath(cloud, Color.White)
+            // 浅色卡片上使用蓝灰填充和细轮廓，让阴雨图标保持清晰。
+            drawPath(cloud, tint.copy(alpha = .23f))
+            drawPath(cloud, tint.copy(alpha = .55f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
             if (isRain) repeat(3) { index ->
                 val x = size.width * (.35f + index * .15f)
                 drawLine(tint, androidx.compose.ui.geometry.Offset(x, size.height * .77f), androidx.compose.ui.geometry.Offset(x - 2.dp.toPx(), size.height * .9f), 1.5.dp.toPx())
             }
             if (isSnow) repeat(3) { index ->
                 val x = size.width * (.35f + index * .15f)
-                drawCircle(Color.White, radius = 1.5.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, size.height * (.8f + index * .04f)))
+                drawCircle(tint, radius = 1.5.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, size.height * (.8f + index * .04f)))
             }
         }
     }

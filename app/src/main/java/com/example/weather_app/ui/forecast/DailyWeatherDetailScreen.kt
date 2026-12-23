@@ -69,7 +69,7 @@ internal fun DailyWeatherDetailScreen(snapshot: com.example.weather_app.model.We
             }
         }
         if (hourly.size > 1) {
-            item { TemperatureTrendChart(hourly, wholeDay = true, accent = accent, timezone = snapshot.city.timezone) }
+            item { TemperatureTrendChart(hourly, wholeDay = true, accent = accent, timezone = snapshot.city.timezone, details = snapshot.hourly) }
         } else {
             item { Text("该日期逐小时温度暂不可用", color = Muted) }
         }

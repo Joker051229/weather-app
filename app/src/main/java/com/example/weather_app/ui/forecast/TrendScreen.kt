@@ -36,7 +36,7 @@ import com.example.weather_app.R
 
 /**
  * 未来 24 小时趋势页：接收 Repository 筛选后的 ForecastViewData。
- * 上方复用交互温度图，下方显示逐小时温度和与上一时刻的温差；数据不足时显示提示。
+ * 上方按时间列对齐天气、曲线和风速/降水，下方保留可滚动的逐小时列表；数据不足时显示提示。
  */
 @Composable
 internal fun TrendScreen(
@@ -83,7 +83,7 @@ internal fun TrendScreen(
         // 图表和逐小时列表放在同一滚动容器中，列表随页面向下滚动。
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item {
-                TemperatureTrendChart(forecast.allPoints, accent = weatherDetailColors(home?.condition.orEmpty()).second, timezone = forecast.timezone)
+                TemperatureTrendChart(forecast.allPoints, accent = weatherDetailColors(home?.condition.orEmpty()).second, timezone = forecast.timezone, details = forecast.allDetails)
                 if (forecast.derived) {
                     Text("温度曲线按小时对齐估算", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                 }
