@@ -15,11 +15,11 @@ import com.example.weather_app.model.AdviceWeather
 import com.example.weather_app.model.WeatherSnapshot
 
 /**
- * 生活建议的页面状态：保存三组完整建议、加载状态和重试次数。
+ * 生活建议的页面状态：保存一组综合建议、加载状态和重试次数。
  * 使用 Compose 状态后，数据发生变化时，订阅这些字段的建议卡片会自动刷新。
  */
 internal class LifeAdviceState {
-    var advice by mutableStateOf<List<LifeAdviceGroup>?>(null)
+    var advice by mutableStateOf<AdviceBundle?>(null)
         internal set
     var loading by mutableStateOf(false)
         internal set
@@ -30,7 +30,7 @@ internal class LifeAdviceState {
 }
 
 /**
- * 建议请求入口：天气快照或重试次数改变，就请求日常、通勤、户外三组建议，首页同时展示。
+ * 建议请求入口：天气快照或重试次数改变，就请求一组综合建议，在首页展示四类内容。
  * LaunchedEffect 在输入改变时取消旧协程，避免切换城市后旧请求覆盖新城市的建议。
  * 请求本身通过 AdviceRepository 完成，Compose 不直接持有 DeepSeek 密钥。
  */
@@ -42,32 +42,21 @@ internal fun rememberLifeAdvice(snapshot: WeatherSnapshot?, repository: AdviceRe
         state.loading = false
         if (snapshot != null) {
             state.loading = true
-            state.advice = loadAllLifeAdvice(snapshot, repository)
+            state.advice = loadLifeAdvice(snapshot, repository)
             state.loading = false
         }
     }
     return state
 }
 
-/** 每组保留独立场景和返回结果，不能把日常建议复制成三份。 */
-internal data class LifeAdviceGroup(val scene: AdviceScene, val advice: AdviceBundle) {
-    val title: String get() = when (scene) {
-        AdviceScene.GENERAL -> "日常建议"
-        AdviceScene.COMMUTE -> "通勤建议"
-        AdviceScene.OUTDOOR -> "户外建议"
-    }
-}
-
 /**
- * 对同一份天气分别提交三个场景，返回的每组都包含穿衣、出行、户外和温差四项。
- * BackendAdviceRepository 按天气与场景分别缓存；接口失败时它会返回各场景的规则建议。
- * 保留结构化场景字段以兼容现有后端，页面无需提供场景切换按钮。
+ * 只提交一次 GENERAL 综合场景，返回穿衣、出行、户外和温差四项。
+ * BackendAdviceRepository 负责缓存；接口失败时返回本地规则建议。
  */
-internal suspend fun loadAllLifeAdvice(snapshot: WeatherSnapshot, repository: AdviceRepository): List<LifeAdviceGroup>? =
-    listOf(AdviceScene.GENERAL, AdviceScene.COMMUTE, AdviceScene.OUTDOOR).mapNotNull { scene ->
-        val result = repository.getAdvice(snapshot.toAdviceInput(scene))
-        (result as? AppResult.Success)?.value?.let { LifeAdviceGroup(scene, it) }
-    }.takeIf { it.isNotEmpty() }
+internal suspend fun loadLifeAdvice(snapshot: WeatherSnapshot, repository: AdviceRepository): AdviceBundle? {
+    val result = repository.getAdvice(snapshot.toAdviceInput(AdviceScene.GENERAL))
+    return (result as? AppResult.Success)?.value
+}
 
 /**
  * 从天气快照提取模型需要的事实：实时温度/体感/湿度/风速，加上降水、温差、日照与紫外线。

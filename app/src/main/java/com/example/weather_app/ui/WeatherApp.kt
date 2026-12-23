@@ -63,7 +63,7 @@ internal fun WeatherApp() {
         selectedDay = null
     }
 
-    // 天气快照更新时，由生活建议模块请求三个场景的建议，并在首页一起展示。
+    // 天气快照更新时，由生活建议模块请求一组综合建议，在首页展示四类内容。
     val lifeAdvice = rememberLifeAdvice(state.snapshot, graph.adviceRepository)
 
     androidx.compose.runtime.LaunchedEffect(Unit) {

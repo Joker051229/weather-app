@@ -86,7 +86,7 @@ app/src/main/java/com/example/weather_app/
 
 ## 首页生活建议展示
 
-Android App 在天气首页直接展示日常、通勤、户外三组建议，每组包含穿衣、出行、户外和温差四项；无须点击场景切换按钮。Android 界面位于 `ui/advice/LifeAdviceCard.kt`，三个场景的请求由 `LifeAdviceState.kt` 统一加载。天气更新或切换城市时重新加载，模型接口不可用时各组使用规则建议。
+Android App 在天气首页只展示一组综合生活建议，包含穿衣、出行、户外和温差四项。Android 界面位于 `ui/advice/LifeAdviceCard.kt`，`LifeAdviceState.kt` 每次只请求一次 GENERAL 综合场景。天气更新或切换城市时重新加载，模型接口不可用时使用规则建议。
 
 ## 源码清理说明
 

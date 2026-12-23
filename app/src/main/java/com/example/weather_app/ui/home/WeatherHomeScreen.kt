@@ -35,7 +35,7 @@ import com.example.weather_app.ui.common.conditionAt
 import com.example.weather_app.ui.common.daySectionTitle
 import com.example.weather_app.ui.forecast.HourlyForecast
 import com.example.weather_app.ui.forecast.DailyForecast
-import com.example.weather_app.ui.advice.LifeAdviceGroup
+import com.example.weather_app.model.AdviceBundle
 import com.example.weather_app.ui.advice.TravelAdviceCard
 
 /**
@@ -44,7 +44,7 @@ import com.example.weather_app.ui.advice.TravelAdviceCard
  */
 @Composable
 internal fun HomeScreen(
-    advice: List<LifeAdviceGroup>?,
+    advice: AdviceBundle?,
     adviceLoading: Boolean,
     onAdviceRetry: () -> Unit,
     onOpenDay: (DaySummary) -> Unit,
@@ -132,7 +132,7 @@ internal fun HomeScreen(
 @Composable
 private fun WeatherScreen(
     home: HomeViewData,
-    advice: List<LifeAdviceGroup>?,
+    advice: AdviceBundle?,
     adviceLoading: Boolean,
     onAdviceRetry: () -> Unit,
     onOpenDay: (DaySummary) -> Unit,
